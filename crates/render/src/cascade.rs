@@ -4,7 +4,10 @@
 
 //! An edge that crosses the screen and smears the line of pixels under it ahead of itself.
 
-use crate::{Surface, plugin::Time, transition::mix};
+use crate::{
+    Surface,
+    plugin::{Time, mix},
+};
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Cascade {

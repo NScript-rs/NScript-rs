@@ -99,6 +99,17 @@ impl Time {
     }
 }
 
+/// `b` over `a` with `alpha` from 1 to 256, as ONScripter's `BLEND_PIXEL_MASK` computes it for
+/// these effects, including its wrapping arithmetic.
+pub(crate) fn mix(a: u32, b: u32, alpha: u32) -> u32 {
+    let channels = |mask: u32| {
+        let base = a & mask;
+        let step = (b & mask).wrapping_sub(base).wrapping_mul(alpha) >> 8;
+        base.wrapping_add(step) & mask
+    };
+    0xff00_0000 | channels(0x00ff_00ff) | channels(0x0000_ff00)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -166,5 +177,15 @@ mod tests {
                 effect.draw(&mut from.clone(), &from, &to, 1, 3);
             }
         }
+    }
+
+    #[test]
+    fn mixing_is_bit_exact() {
+        assert_eq!(mix(0x0000_0000, 0x00ff_ffff, 256), 0xffff_ffff);
+        assert_eq!(mix(0x00ff_ffff, 0, 256), 0xff00_0000);
+        assert_eq!(mix(0x00ff_ffff, 0x00ff_ffff, 1), 0xffff_ffff);
+        assert_eq!(mix(0x0010_2030, 0x0030_2010, 128), 0xff20_2020);
+        // The wrapped difference of blue borrows from red.
+        assert_eq!(mix(0x0000_00ff, 0, 1), 0xff00_00fe);
     }
 }

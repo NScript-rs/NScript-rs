@@ -200,13 +200,14 @@ pub(crate) fn filter(target: &mut Surface, area: Rect, filter: Filter) {
         Filter::Invert => map_pixels(target, area, |p| p ^ 0x00ff_ffff),
         Filter::Monochrome(tint) => map_pixels(target, area, |p| {
             let [_, r, g, b] = p.to_be_bytes().map(u32::from);
-            let grey = (r * 77 + g * 151 + b * 28) >> 8;
-            let [r, g, b] = tint.map(|t| ((u32::from(t) * grey) >> 8) as u8);
+            // As in NScripter 3.07. ONScripter weighs the channels by brightness.
+            let grey = (r + g + b) / 3;
+            let [r, g, b] = tint.map(|t| (u32::from(t) * grey / 255) as u8);
             rgb(r, g, b)
         }),
         Filter::Shade(color) => map_pixels(target, area, |p| {
             let [_, r, g, b] = p.to_be_bytes();
-            let scale = |value: u8, by: u8| ((u32::from(value) * (u32::from(by) + 1)) >> 8) as u8;
+            let scale = |value: u8, by: u8| (u32::from(value) * u32::from(by) / 255) as u8;
             rgb(scale(r, color[0]), scale(g, color[1]), scale(b, color[2]))
         }),
     }
@@ -321,18 +322,18 @@ mod tests {
         scene.background = Surface::new(2, 1, 0xff40_2010);
         scene.negative = Some(Negative::BeforeMonochrome);
         assert_eq!(draw(&scene), 0xffbf_dfef);
-        // Grey is (64*77 + 32*151 + 16*28) >> 8 = 39, then 255*39 >> 8 = 38.
+        // Grey is (64 + 32 + 16) / 3 = 37, then 128 * 37 / 255 = 18.
         scene.negative = None;
         scene.monochrome = Some([255, 128, 0]);
-        assert_eq!(draw(&scene), 0xff26_1300);
+        assert_eq!(draw(&scene), 0xff25_1200);
         scene.negative = Some(Negative::AfterMonochrome);
-        assert_eq!(draw(&scene), 0xffd9_ecff);
+        assert_eq!(draw(&scene), 0xffda_edff);
 
         let mut scene = Scene::new(2, 1);
         scene.background = Surface::new(2, 1, 0xff40_2010);
         scene.window = Some(Window::Shade {
             area: Rect::new(-1, 0, 9, 1),
-            color: [0x7f, 0xff, 0],
+            color: [0x80, 0xff, 0],
         });
         assert_eq!(draw(&scene), 0xff20_2000);
     }

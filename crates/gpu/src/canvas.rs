@@ -140,11 +140,19 @@ impl GpuCanvas {
                 self.push(Shader::Sprite, op, sources);
             }
             Place::Affine(area) => {
+                if pixels.cell.w.max(pixels.cell.h) >= 1 << (32 - AffineArea::FRACTION_BITS) {
+                    return None;
+                }
                 let place = affine_columns(area);
                 let op = Op {
-                    inverse: affine_inverse(area, place)?,
-                    center: area.center,
-                    cell: area.cell.map(|n| n as i32),
+                    // Shaders have 32 bits, which is enough for what is left at the end.
+                    steps: area
+                        .steps
+                        .as_flattened()
+                        .try_into()
+                        .map(|s: [i64; 4]| s.map(|n| n as u32))
+                        .ok()?,
+                    origin: area.place(place.x, 0).map(|n| n as u32),
                     area: [place.x, place.y, place.w, place.h],
                     stride: self.stride as i32,
                     ..op
@@ -185,24 +193,6 @@ fn affine_columns(area: &AffineArea) -> Rect {
     let left = used().map(|r| r[0]).min().unwrap_or(0);
     let right = used().map(|r| r[1]).max().unwrap_or(0);
     Rect::new(left, area.top, right - left, area.rows.len() as i32)
-}
-
-/// The matrix in the 32 bits that shaders have, or `None` if a product would not fit. That
-/// takes an extreme shape, such as a sprite squeezed to 1% and stretched to 100,000%.
-fn affine_inverse(area: &AffineArea, place: Rect) -> Option<[i32; 4]> {
-    let farthest = |start: i32, size: i32, center: i32| {
-        let start = i64::from(start) - i64::from(center);
-        start.abs().max((start + i64::from(size)).abs())
-    };
-    let dx = farthest(place.x, place.w, area.center[0]);
-    let dy = farthest(place.y, place.h, area.center[1]);
-    let [[xx, xy], [yx, yy]] = area.inverse;
-    let fits = |factor: i64, distance: i64| {
-        // Two products and a size are added after losing 9 bits.
-        i32::try_from(distance).is_ok() && factor.saturating_mul(distance).abs() < 1 << 31
-    };
-    let all = fits(xx, dx) && fits(yx, dx) && fits(xy, dy) && fits(yy, dy);
-    all.then_some([xx, xy, yx, yy].map(|n| n as i32))
 }
 
 /// A separate canvas with the same contents.

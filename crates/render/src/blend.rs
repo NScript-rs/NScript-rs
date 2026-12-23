@@ -2,9 +2,11 @@
 // Ported from ONScripter (AnimationInfo.cpp), Copyright (c) 2001-2023 Ogapee. All rights
 // reserved.
 
-//! Pixel arithmetic. Red and blue are computed together in one word and green in another,
-//! and carries between the two are part of the result. The formulas are kept as they are
-//! in ONScripter so that every rounding step matches.
+//! Pixel arithmetic. Red and blue are computed together in one word and green in another.
+//!
+//! NScripter weighs each side by itself, rounded down: `s * a / 255 + d * (255 - a) / 255`.
+//! ONScripter approximates this by shifts and is off by up to 3. These formulas give the
+//! pixels of NScripter 3.07, which were compared with its screenshots.
 
 /// How a sprite is combined with what is behind it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -21,14 +23,30 @@ const RB: u32 = 0x00ff_00ff;
 const G: u32 = 0x0000_ff00;
 const OPAQUE: u32 = 0xff00_0000;
 
-/// `d + (s - d) * weight / 256`, where `weight` is at most 256.
-fn mix(d: u32, s: u32, weight: u32) -> u32 {
-    let part = |mask: u32| {
-        let d = d & mask;
-        let delta = (s & mask).wrapping_sub(d).wrapping_mul(weight) >> 8;
-        d.wrapping_add(delta) & mask
-    };
-    part(RB) | part(G) | OPAQUE
+/// Every channel times `weight / 255`, rounded down. `weight` is at most 255.
+#[inline]
+fn scale(p: u32, weight: u32) -> (u32, u32) {
+    // `n / 255` for any `n` up to 255 * 255, in both halves of a word.
+    let divide = |n: u32| (n + 0x0001_0001 + (n >> 8 & RB)) >> 8 & RB;
+    (
+        divide((p & RB) * weight),
+        divide((p >> 8 & 0xff) * weight) << 8,
+    )
+}
+
+/// `alpha * opacity / 255`, rounded down.
+#[inline]
+fn weight(alpha: u32, opacity: u32) -> u32 {
+    alpha * opacity / 255
+}
+
+/// `s` over `d`, where `weight` is the part of `s` and at most 255.
+#[inline]
+pub(crate) fn mix(d: u32, s: u32, weight: u32) -> u32 {
+    let (s_rb, s_g) = scale(s, weight);
+    let (d_rb, d_g) = scale(d, 255 - weight);
+    // The weights add up to 255, so nothing overflows.
+    (s_rb + d_rb) | (s_g + d_g) | OPAQUE
 }
 
 /// Turns every channel that overflowed into 0xff.
@@ -45,34 +63,27 @@ fn saturate(rb: u32, g: u32) -> u32 {
 }
 
 impl BlendMode {
-    /// `opacity` runs from 1 to 256.
+    /// `opacity` is at most 255.
     pub(crate) fn blend(self, d: u32, s: u32, opacity: u32) -> u32 {
         let alpha = s >> 24;
+        let weight = weight(alpha, opacity);
         match self {
-            Self::Normal if alpha == 255 && opacity == 256 => s,
-            Self::Normal if alpha == 0 => d,
-            Self::Normal => mix(d, s, ((alpha * opacity) >> 8) + 1),
+            Self::Normal if weight == 255 => s,
+            Self::Normal if weight == 0 => d | OPAQUE,
+            Self::Normal => mix(d, s, weight),
             Self::Add => {
-                let weight = ((alpha * opacity) >> 8) + 1;
-                let rb = (d & RB) + (((s & RB) * weight) >> 8 & RB);
-                let g = (d & G) + (((s & G) * weight) >> 8);
-                saturate(rb, g)
+                let (rb, g) = scale(s, weight);
+                saturate((d & RB) + rb, (d & G) + g)
             }
             Self::Subtract => {
-                let weight = ((alpha * opacity) >> 8) + 1;
-                let mut rb = (d & RB).wrapping_sub(((s & RB) * weight) >> 8 & RB);
-                // A borrow leaves the bits above a channel set.
-                if rb & 0xff00_0000 != 0 {
-                    rb &= !0x00ff_0000;
-                }
-                if rb & 0x0000_ff00 != 0 {
-                    rb &= !0x0000_00ff;
-                }
-                let mut g = (d & G).wrapping_sub(((s & G) * weight) >> 8);
-                if g & 0x00ff_0000 != 0 {
-                    g = 0;
-                }
-                rb & RB | g & G | OPAQUE
+                let (rb, g) = scale(s, weight);
+                // An extra bit above each channel, which is gone where the result is negative.
+                let rest = |d: u32, s: u32, extra: u32| {
+                    let rest = (d | extra) - s;
+                    let enough = rest & extra;
+                    rest & (enough - (enough >> 8))
+                };
+                rest(d & RB, rb, 0x0100_0100) | rest(d & G, g, 0x0001_0000) | OPAQUE
             }
         }
     }
@@ -93,24 +104,42 @@ mod tests {
     const GREY: u32 = 0xff80_8080;
 
     #[test]
+    fn scaling_rounds_down() {
+        for weight in 0..=255 {
+            for value in 0..=255 {
+                let want = value * weight / 255;
+                let got = scale(value * 0x01_0101, weight);
+                assert_eq!(got, (want * 0x01_0001, want << 8), "{value} {weight}");
+            }
+        }
+    }
+
+    #[test]
     fn normal() {
         let n = BlendMode::Normal;
-        assert_eq!(n.blend(GREY, 0xff12_3456, 256), 0xff12_3456);
-        assert_eq!(n.blend(GREY, 0x0012_3456, 256), GREY);
-        // Weight 129/256: 0 + 200 * 129 / 256 = 100.
-        assert_eq!(n.blend(0xff00_0000, 0x80c8_c8c8, 256), 0xff64_6464);
-        // Opacity 128 on an opaque pixel: alpha 127, weight 128.
+        assert_eq!(n.blend(GREY, 0xff12_3456, 255), 0xff12_3456);
+        assert_eq!(n.blend(GREY, 0x0012_3456, 255), GREY);
+        assert_eq!(n.blend(GREY, 0xff12_3456, 0), GREY);
+        // 200 * 128 / 255 is 100.4.
+        assert_eq!(n.blend(0xff00_0000, 0x80c8_c8c8, 255), 0xff64_6464);
         assert_eq!(n.blend(0xff00_0000, 0xffc8_c8c8, 128), 0xff64_6464);
+        // Both halves of the same grey are rounded down: 63 + 64.
+        assert_eq!(n.blend(GREY, GREY, 127), 0xff7f_7f7f);
     }
 
     #[test]
     fn add_and_subtract_saturate_per_channel() {
         let s = 0xffff_0010;
-        assert_eq!(BlendMode::Add.blend(GREY, s, 256), 0xffff_8090);
-        assert_eq!(BlendMode::Subtract.blend(GREY, s, 256), 0xff00_8070);
+        assert_eq!(BlendMode::Add.blend(GREY, s, 255), 0xffff_8090);
+        assert_eq!(BlendMode::Subtract.blend(GREY, s, 255), 0xff00_8070);
         let s = 0xff00_ff00;
-        assert_eq!(BlendMode::Add.blend(GREY, s, 256), 0xff80_ff80);
-        assert_eq!(BlendMode::Subtract.blend(GREY, s, 256), 0xff80_0080);
+        assert_eq!(BlendMode::Add.blend(GREY, s, 255), 0xff80_ff80);
+        assert_eq!(BlendMode::Subtract.blend(GREY, s, 255), 0xff80_0080);
+        // Blue falls short without taking one from red.
+        assert_eq!(
+            BlendMode::Subtract.blend(GREY, 0xff10_00ff, 255),
+            0xff70_8000
+        );
     }
 
     #[test]

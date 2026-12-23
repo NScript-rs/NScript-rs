@@ -6,7 +6,10 @@
 
 use std::f64::consts::PI;
 
-use crate::{Surface, plugin::Time, transition::mix};
+use crate::{
+    Surface,
+    plugin::{Time, mix},
+};
 
 /// Steps in a full turn.
 const TURN: i64 = 256;

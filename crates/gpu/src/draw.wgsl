@@ -18,8 +18,8 @@ struct Op {
     mode: u32,
     weight: u32,
     _unused: u32,
-    inverse: vec4<i32>,
-    center: vec2<i32>,
+    steps: vec4<u32>,
+    origin: vec2<u32>,
     cell: vec2<i32>,
 }
 
@@ -59,13 +59,15 @@ fn source_at(id: vec3<u32>) -> i32 {
     return p.y * op.source_stride + p.x;
 }
 
-fn mix_part(d: u32, s: u32, weight: u32, channels: u32) -> u32 {
-    let base = d & channels;
-    return (base + ((((s & channels) - base) * weight) >> 8u)) & channels;
+// Red and blue, and green, times `weight / 255`.
+fn scale_pixel(p: u32, weight: u32) -> vec2<u32> {
+    let n = vec2(p & RB, (p >> 8u) & 0xffu) * weight;
+    return ((n + 0x00010001u + ((n >> vec2(8u)) & vec2(RB))) >> vec2(8u)) & vec2(RB);
 }
 
 fn mix_pixels(d: u32, s: u32, weight: u32) -> u32 {
-    return mix_part(d, s, weight, RB) | mix_part(d, s, weight, G) | OPAQUE;
+    let sum = scale_pixel(s, weight) + scale_pixel(d, 255u - weight);
+    return sum.x | ((sum.y & 0xffu) << 8u) | OPAQUE;
 }
 
 fn saturate_pixel(red_blue: u32, green: u32) -> u32 {
@@ -85,24 +87,23 @@ fn blend(d: u32, s: u32) -> u32 {
         let g = ((((d & G) * keep) >> 8u) & G) + (s & G);
         return saturate_pixel(rb, g);
     }
-    let weight = ((alpha * op.weight) >> 8u) + 1u;
-    let source_rb = (((s & RB) * weight) >> 8u) & RB;
-    let source_g = ((s & G) * weight) >> 8u;
+    let weight = alpha * op.weight / 255u;
+    let scaled = scale_pixel(s, weight);
+    let source_rb = scaled.x;
+    let source_g = (scaled.y & 0xffu) << 8u;
     switch op.mode {
         case ADD: {
             return saturate_pixel((d & RB) + source_rb, (d & G) + source_g);
         }
         case SUBTRACT: {
-            var rb = (d & RB) - source_rb;
-            var g = (d & G) - source_g;
-            if (rb & 0xff000000u) != 0u { rb &= ~0x00ff0000u; }
-            if (rb & 0x0000ff00u) != 0u { rb &= ~0x000000ffu; }
-            if (g & 0x00ff0000u) != 0u { g = 0u; }
-            return (rb & RB) | (g & G) | OPAQUE;
+            // Red, green and blue may each fall short, but not take from each other.
+            let extra = vec2(0x01000100u, 0x00010000u);
+            let rest = (vec2(d & RB, d & G) | extra) - vec2(source_rb, source_g);
+            let enough = rest & extra;
+            let kept = rest & (enough - (enough >> vec2(8u)));
+            return kept.x | kept.y | OPAQUE;
         }
         default: {
-            if alpha == 255u && op.weight == 256u { return s; }
-            if alpha == 0u { return d; }
             return mix_pixels(d, s, weight);
         }
     }
@@ -133,10 +134,9 @@ fn affine_sprite(@builtin(global_invocation_id) id: vec3<u32>) {
     let p = op.area.xy + vec2<i32>(id.xy);
     let row = rows[id.y];
     if p.x < row.x || p.x >= row.y { return; }
-    let d = p - op.center;
-    let across = ((op.inverse.xz * d.x) >> vec2(9u)) + ((op.inverse.yw * d.y) >> vec2(9u));
-    let spot = (across + op.cell) >> vec2(1u);
-    if any(spot < vec2(0)) || any(spot >= op.cell) { return; }
+    // The products may wrap around, but the place itself fits.
+    let place = op.origin + op.steps.xz * id.x + op.steps.yw * id.y;
+    let spot = vec2<i32>(place >> vec2(16u));
     let i = at(id);
     let s = source[spot.y * op.source_stride + spot.x];
     canvas[i] = blend(canvas[i], s);
@@ -155,9 +155,9 @@ fn color_filter(@builtin(global_invocation_id) id: vec3<u32>) {
     let color = (vec3(op.color) >> shifts) & vec3(0xffu);
     var rgb = (vec3(p) >> shifts) & vec3(0xffu);
     if op.mode == MONOCHROME {
-        rgb = (color * (dot(rgb, vec3(77u, 151u, 28u)) >> 8u)) >> vec3(8u);
+        rgb = color * ((rgb.x + rgb.y + rgb.z) / 3u) / vec3(255u);
     } else {
-        rgb = (rgb * (color + 1u)) >> vec3(8u);
+        rgb = rgb * color / vec3(255u);
     }
     canvas[i] = OPAQUE | (rgb.x << 16u) | (rgb.y << 8u) | rgb.z;
 }
@@ -174,7 +174,7 @@ fn mix_pictures(@builtin(global_invocation_id) id: vec3<u32>) {
         alpha = min(max(op.weight, level) - level, 255u);
         if op.mode == MASK_SHARP && alpha > 0u { alpha = 255u; }
     }
-    canvas[i] = mix_pixels(source[i], second[i], alpha + 1u);
+    canvas[i] = mix_pixels(source[i], second[i], alpha);
 }
 
 // `source` is a canvas as large as this one, and `weight` the size of a block.

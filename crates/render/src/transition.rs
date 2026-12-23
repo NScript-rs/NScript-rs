@@ -6,7 +6,7 @@
 
 use std::f64::consts::PI;
 
-use crate::{Canvas, Rect, Surface, Weight};
+use crate::{Canvas, Rect, Surface, Weight, blend::mix};
 
 const STRIPE: i32 = 16;
 const CURTAIN: i32 = 24;
@@ -127,11 +127,10 @@ impl Transition<'_> {
                     reveal(Rect::new(i * STRIPE, 0, width, h));
                 }
             }
-            // The `- 1` is ONScripter's: the last column of each stripe waits for the end.
             ShutterRight => {
                 let width = at(STRIPE);
                 for i in 1..=w / STRIPE {
-                    reveal(Rect::new(i * STRIPE - width - 1, 0, width, h));
+                    reveal(Rect::new(i * STRIPE - width, 0, width, h));
                 }
             }
             ShutterTop => {
@@ -140,70 +139,53 @@ impl Transition<'_> {
                     reveal(Rect::new(0, i * STRIPE, w, height));
                 }
             }
-            // As for the right shutter.
             ShutterBottom => {
                 let height = at(STRIPE);
                 for i in 1..=h / STRIPE {
-                    reveal(Rect::new(0, i * STRIPE - height - 1, w, height));
+                    reveal(Rect::new(0, i * STRIPE - height, w, height));
                 }
             }
-            // Only the right curtain limits a strip to its own width.
+            // Each strip starts to open one step after the one before it.
             CurtainLeft => {
-                let width = at(CURTAIN * 2);
-                for i in 0..=w / CURTAIN {
-                    let part = width - CURTAIN * CURTAIN * i / w;
-                    if part >= 0 {
-                        reveal(Rect::new(i * CURTAIN, 0, part, h));
-                    }
+                for (i, part) in strips(w, at) {
+                    reveal(Rect::new(i * CURTAIN, 0, part, h));
                 }
             }
+            // The `+ 1` is NScripter's: the first strip starts outside the screen.
             CurtainRight => {
-                let width = at(CURTAIN * 2);
-                for i in 0..=w / CURTAIN {
-                    let part = (width - CURTAIN * CURTAIN * i / w).min(CURTAIN);
-                    if part >= 0 {
-                        reveal(Rect::new(w - i * CURTAIN - part, 0, part, h));
-                    }
+                for (i, part) in strips(w, at) {
+                    reveal(Rect::new(w - i * CURTAIN - part + 1, 0, part, h));
                 }
             }
             CurtainTop => {
-                let height = at(CURTAIN * 2);
-                for i in 0..=h / CURTAIN {
-                    let part = height - CURTAIN * CURTAIN * i / h;
-                    if part >= 0 {
-                        reveal(Rect::new(0, i * CURTAIN, w, part));
-                    }
+                for (i, part) in strips(h, at) {
+                    reveal(Rect::new(0, i * CURTAIN, w, part));
                 }
             }
             CurtainBottom => {
-                let height = at(CURTAIN * 2);
-                for i in 0..=h / CURTAIN {
-                    let part = height - CURTAIN * CURTAIN * i / h;
-                    if part >= 0 {
-                        reveal(Rect::new(0, h - i * CURTAIN - part, w, part));
-                    }
+                for (i, part) in strips(h, at) {
+                    reveal(Rect::new(0, h - i * CURTAIN - part + 1, w, part));
                 }
             }
-            // The scrolls keep ONScripter's `- 1`, which shifts the incoming picture by a pixel.
             ScrollLeft => {
                 let done = at(w);
                 blit(from, Rect::new(0, 0, w - done, h), done, 0);
-                blit(to, Rect::new(w - done - 1, 0, done, h), 0, 0);
+                blit(to, Rect::new(w - done, 0, done, h), 0, 0);
             }
             ScrollRight => {
                 let done = at(w);
                 blit(from, Rect::new(done, 0, w - done, h), 0, 0);
-                blit(to, Rect::new(0, 0, done, h), w - done - 1, 0);
+                blit(to, Rect::new(0, 0, done, h), w - done, 0);
             }
             ScrollTop => {
                 let done = at(h);
                 blit(from, Rect::new(0, 0, w, h - done), 0, done);
-                blit(to, Rect::new(0, h - done - 1, w, done), 0, 0);
+                blit(to, Rect::new(0, h - done, w, done), 0, 0);
             }
             ScrollBottom => {
                 let done = at(h);
                 blit(from, Rect::new(0, done, w, h - done), 0, 0);
-                blit(to, Rect::new(0, 0, w, done), 0, h - done - 1);
+                blit(to, Rect::new(0, 0, w, done), 0, h - done);
             }
             Crossfade => screen.mix(from, to, area, Weight::Even(at(256) as u8)),
             MaskFade => screen.mix(from, to, area, self.weight(at(256) as u32, true)),
@@ -221,11 +203,17 @@ impl Transition<'_> {
     }
 }
 
+/// The number of each strip of a curtain that has started to open, and how wide it is open.
+fn strips(size: i32, at: impl Fn(i32) -> i32) -> impl Iterator<Item = (i32, i32)> {
+    let step = at(size / CURTAIN + CURTAIN);
+    (0..=size / CURTAIN).map_while(move |i| (step > i).then_some((i, (step - i).min(CURTAIN))))
+}
+
 fn assert_same_size<C: Canvas>(a: &C, b: &C) {
     assert_eq!(a.rect(), b.rect(), "canvases differ in size");
 }
 
-/// ONScripter's `alphaBlend`. `area` must lie on the surfaces.
+/// Crossfades with the rounding of NScripter. `area` must lie on the surfaces.
 pub(crate) fn mix_pictures(
     screen: &mut Surface,
     from: &Surface,
@@ -238,7 +226,7 @@ pub(crate) fn mix_pictures(
         let b = to.span(area.x, y, area.w);
         match weight {
             Weight::Even(value) => {
-                let alpha = u32::from(value) + 1;
+                let alpha = u32::from(value);
                 for ((out, &a), &b) in line.iter_mut().zip(a).zip(b) {
                     *out = mix(a, b, alpha);
                 }
@@ -257,7 +245,7 @@ pub(crate) fn mix_pictures(
                         let over = value.saturating_sub(level & 0xff);
                         let full = sharp && over > 0;
                         let alpha = if full { 255 } else { over.min(255) };
-                        *out = mix(a, b, alpha + 1);
+                        *out = mix(a, b, alpha);
                     }
                     done += n;
                     levels = row;
@@ -265,16 +253,6 @@ pub(crate) fn mix_pictures(
             }
         }
     });
-}
-
-/// `BLEND_PIXEL_MASK`, including its wrapping arithmetic, with an opaque result.
-pub(crate) fn mix(a: u32, b: u32, alpha: u32) -> u32 {
-    let channels = |mask: u32| {
-        let base = a & mask;
-        let step = (b & mask).wrapping_sub(base).wrapping_mul(alpha) >> 8;
-        base.wrapping_add(step) & mask
-    };
-    0xff00_0000 | channels(0x00ff_00ff) | channels(0x0000_ff00)
 }
 
 pub(crate) fn mosaic(screen: &mut Surface, picture: &Surface, size: i32) {
@@ -417,75 +395,51 @@ mod tests {
             (x < 32 && x % 16 < 4).then(|| to(x, y))?
         });
         check(&frame(40, 3, ShutterRight, 1, 4), |x, y| {
-            (x < 32 && (11..15).contains(&(x % 16))).then(|| to(x, y))?
+            (x < 32 && x % 16 >= 12).then(|| to(x, y))?
         });
         check(&frame(3, 40, ShutterTop, 1, 4), |x, y| {
             (y < 32 && y % 16 < 4).then(|| to(x, y))?
         });
         check(&frame(3, 40, ShutterBottom, 1, 4), |x, y| {
-            (y < 32 && (11..15).contains(&(y % 16))).then(|| to(x, y))?
+            (y < 32 && y % 16 >= 12).then(|| to(x, y))?
         });
     }
 
     #[test]
     fn curtains() {
-        // Width 48 at a quarter is 12; strip `i` lags by 576 * i / 72 = 8 * i.
-        let lagged = |x: u32| match x / 24 {
-            0 => x < 12,
-            1 => x - 24 < 4,
-            _ => false,
-        };
+        // Three strips take 3 + 24 steps. The seventh of them is at 7 / 27.
+        let open = |x: u32| x % 24 < 7u32.saturating_sub(x / 24);
         let to = |x, y| Some((2, x, y));
-        check(&frame(72, 2, CurtainLeft, 1, 4), |x, y| {
-            lagged(x).then(|| to(x, y))?
+        check(&frame(72, 2, CurtainLeft, 7, 27), |x, y| {
+            open(x).then(|| to(x, y))?
         });
-        check(&frame(72, 2, CurtainRight, 1, 4), |x, y| {
-            lagged(71 - x).then(|| to(x, y))?
+        check(&frame(72, 2, CurtainRight, 7, 27), |x, y| {
+            open(72 - x).then(|| to(x, y))?
         });
-        check(&frame(2, 72, CurtainTop, 1, 4), |x, y| {
-            lagged(y).then(|| to(x, y))?
+        check(&frame(2, 72, CurtainTop, 7, 27), |x, y| {
+            open(y).then(|| to(x, y))?
         });
-        check(&frame(2, 72, CurtainBottom, 1, 4), |x, y| {
-            lagged(71 - y).then(|| to(x, y))?
-        });
-        // At three quarters strip `i` is 36 - 8 * i wide: up to 36 on the left, 24 on the right.
-        check(&frame(72, 1, CurtainLeft, 3, 4), |x, y| {
-            (x < 68).then_some((2, x, y))
-        });
-        check(&frame(72, 1, CurtainRight, 3, 4), |x, y| {
-            (x >= 4).then_some((2, x, y))
+        check(&frame(2, 72, CurtainBottom, 7, 27), |x, y| {
+            open(72 - y).then(|| to(x, y))?
         });
     }
 
     #[test]
     fn scrolls() {
         check(&frame(8, 2, ScrollLeft, 1, 4), |x, y| {
-            Some(if x < 2 { (2, x + 5, y) } else { (1, x - 2, y) })
+            Some(if x < 2 { (2, x + 6, y) } else { (1, x - 2, y) })
         });
         check(&frame(8, 2, ScrollRight, 1, 4), |x, y| match x {
-            0..5 => Some((1, x + 2, y)),
-            5 | 6 => Some((2, x - 5, y)),
-            // The last column keeps the previous frame, here the old screen.
-            _ => None,
+            0..6 => Some((1, x + 2, y)),
+            _ => Some((2, x - 6, y)),
         });
         check(&frame(2, 8, ScrollTop, 1, 4), |x, y| {
-            Some(if y < 2 { (2, x, y + 5) } else { (1, x, y - 2) })
+            Some(if y < 2 { (2, x, y + 6) } else { (1, x, y - 2) })
         });
         check(&frame(2, 8, ScrollBottom, 1, 4), |x, y| match y {
-            0..5 => Some((1, x, y + 2)),
-            5 | 6 => Some((2, x, y - 5)),
-            _ => None,
+            0..6 => Some((1, x, y + 2)),
+            _ => Some((2, x, y - 6)),
         });
-    }
-
-    #[test]
-    fn blending_is_bit_exact() {
-        assert_eq!(mix(0x0000_0000, 0x00ff_ffff, 256), 0xffff_ffff);
-        assert_eq!(mix(0x00ff_ffff, 0, 256), 0xff00_0000);
-        assert_eq!(mix(0x00ff_ffff, 0x00ff_ffff, 1), 0xffff_ffff);
-        assert_eq!(mix(0x0010_2030, 0x0030_2010, 128), 0xff20_2020);
-        // The wrapped difference of blue borrows from red.
-        assert_eq!(mix(0x0000_00ff, 0, 1), 0xff00_00fe);
     }
 
     #[test]
@@ -501,11 +455,10 @@ mod tests {
             screen.pixels().iter().map(|p| p & 0xff).collect::<Vec<_>>()
         };
         let masked = Some(Mask(&mask));
-        // Alpha is 128 + 1, and 255 * 129 / 256 = 128.
         assert_eq!(draw(Crossfade, masked, 256), [128; 3]);
-        // Level 128: the dark mask pixel has switched, the light one is alpha 1.
+        // Level 128: the dark mask pixel has switched, the light one has not.
         assert_eq!(draw(MaskFade, masked, 256), [255, 0, 255]);
-        // Level 256: alpha 256 where the mask is 0, 56 + 1 where it is 200.
+        // Level 256: alpha 255 where the mask is 0, 56 where it is 200.
         assert_eq!(draw(MaskCrossfade, masked, 256), [255, 56, 255]);
         // Without a mask the low byte is used, so the fade restarts halfway.
         assert_eq!(draw(MaskCrossfade, None, 255), [255; 3]);
@@ -647,14 +600,13 @@ mod tests {
                     Weight::Mask { mask, value, sharp } => {
                         let level = mask.pixel(x % mask.width(), y % mask.height()) & 0xff;
                         let over = value.saturating_sub(level);
-                        let alpha = if sharp && over > 0 {
+                        if sharp && over > 0 {
                             255
                         } else {
                             over.min(255)
-                        };
-                        alpha + 1
+                        }
                     }
-                    Weight::Even(value) => u32::from(value) + 1,
+                    Weight::Even(value) => value.into(),
                 };
                 let at = (y * screen.width() + x) as usize;
                 screen.pixels_mut()[at] = mix(from.pixel(x, y), to.pixel(x, y), alpha);

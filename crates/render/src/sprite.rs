@@ -242,7 +242,7 @@ impl Sprite {
             image: &self.image,
             cell: Rect::new(start, 0, self.width() as i32, self.height() as i32),
             blend,
-            opacity: u32::from(self.opacity) + 1,
+            opacity: self.opacity.into(),
             place,
         })
     }
@@ -293,44 +293,48 @@ impl Sprite {
 
     fn affine_area(&self, clip: Rect, affine: Affine) -> Option<AffineArea> {
         let (w, h) = (i64::from(self.width()), i64::from(self.height()));
-        let matrix = Matrix::new(affine)?;
-        let corners = matrix.corners(affine, w, h, self.x.into(), self.y.into());
-        let (min_y, max_y) = bounds(corners.map(|c| c[1]));
-        let (min_x, max_x) = bounds(corners.map(|c| c[0]));
-        let min_y = min_y.max(clip.y.into());
-        let max_y = max_y.min(i64::from(clip.y + clip.h) - 1);
-        let min_x = min_x.max(clip.x.into());
-        let max_x = max_x.min(i64::from(clip.x + clip.w) - 1);
+        let Matrix { inverse, reach } = Matrix::new(affine, w, h)?;
+        let [center_x, center_y] = [self.x, self.y].map(i64::from);
+        // NScripter starts a little outside the rotated rectangle and adds up from there.
+        // Where exactly was found by comparison; it only decides single pixels at the edges.
+        let start = [-reach[0].floor() - 3.0, -reach[1].floor() - 4.0];
+        let (left, top) = (start[0] as i64 + center_x, start[1] as i64 + center_y);
+        let fixed = |n: f64| (n * FIXED_ONE) as i64;
+        let steps = inverse.map(|row| row.map(fixed));
+        let first = |axis: usize, half: i64| {
+            let [across, down] = inverse[axis];
+            let relative = fixed(across * start[0] + down * start[1]);
+            relative + (half << FIXED_BITS) - steps[axis][0] * left
+        };
+        // The place in the cell for column 0 of the row `top`.
+        let base = [first(0, w / 2), first(1, h / 2)];
 
+        let bottom = center_y + reach[1].ceil() as i64 + 3;
+        let min_y = top.max(clip.y.into());
+        let max_y = bottom.min(i64::from(clip.y + clip.h) - 1);
+        if min_y > max_y {
+            return None;
+        }
+        let origin = [0, 1].map(|axis| base[axis] + steps[axis][1] * (min_y - top));
         let row = |y: i64| {
-            // Narrow the row to what lies between the edges of the rotated rectangle.
-            let (mut left, mut right) = (min_x, max_x);
-            for i in 0..4 {
-                let [ax, ay] = corners[i];
-                let [bx, by] = corners[(i + 1) % 4];
-                if ay == by {
-                    continue;
-                }
-                let x = (bx - ax) * (y - ay) / (by - ay) + ax;
-                if by > ay {
-                    left = left.max(x);
-                } else {
-                    right = right.min(x);
-                }
-            }
-            if left > right {
-                [0, 0]
+            let inside = |axis: usize, size: i64| {
+                let at = origin[axis] + steps[axis][1] * (y - min_y);
+                within(steps[axis][0], -at, (size << FIXED_BITS) - at)
+            };
+            let (across, down) = (inside(0, w), inside(1, h));
+            let from = across.0.max(down.0).max(clip.x.into());
+            let to = across.1.min(down.1).min(i64::from(clip.x + clip.w));
+            if from < to {
+                [from as i32, to as i32]
             } else {
-                [left as i32, right as i32 + 1]
+                [0, 0]
             }
         };
-        let rows: Vec<_> = (min_y..=max_y).map(row).collect();
-        (!rows.is_empty()).then_some(AffineArea {
+        Some(AffineArea {
             top: min_y as i32,
-            rows,
-            inverse: matrix.inverse,
-            center: [self.x, self.y],
-            cell: [self.width(), self.height()],
+            rows: (min_y..=max_y).map(row).collect(),
+            steps,
+            origin,
             cell_start: self.cell_start() as u32,
         })
     }
@@ -341,9 +345,6 @@ impl Sprite {
         area: &AffineArea,
         blend: impl Fn(u32, u32) -> u32 + Sync,
     ) {
-        let [[xx, xy], [yx, yy]] = area.inverse;
-        let [w, h] = area.cell.map(i64::from);
-        let center = i64::from(self.x);
         let (image, stride) = (self.image.pixels(), self.image.width() as usize);
         let stride_out = target.width() as usize;
         let start = area.top as usize * stride_out;
@@ -353,26 +354,12 @@ impl Sprite {
             let lines = band.chunks_exact_mut(stride_out);
             let bounds = &area.rows[first..];
             for ((y, out), &[left, right]) in (first..).zip(lines).zip(bounds) {
-                let dy = i64::from(area.top) + y as i64 - i64::from(self.y);
-                let row_x = ((xy * dy) >> 9) + w;
-                let row_y = ((yy * dy) >> 9) + h;
-                // Only the columns that fall inside the cell: `((a * x) >> 9) + row` must
-                // be in `0..2 * size`.
-                let inside = |a, row: i64, size: i64| within(a, -row << 9, (2 * size - row) << 9);
-                let (across, down) = (inside(xx, row_x, w), inside(yx, row_y, h));
-                let from = (i64::from(left) - center).max(across.0).max(down.0);
-                let to = (i64::from(right) - center).min(across.1).min(down.1);
-                if from >= to {
-                    continue;
-                }
-                let (mut along_x, mut along_y) = (xx * from, yx * from);
-                for d in &mut out[(from + center) as usize..(to + center) as usize] {
-                    let source_x = (((along_x >> 9) + row_x) >> 1) as usize;
-                    let source_y = (((along_y >> 9) + row_y) >> 1) as usize;
-                    let s = image[source_y * stride + source_x + area.cell_start as usize];
-                    *d = blend(*d, s);
-                    along_x += xx;
-                    along_y += yx;
+                let [mut x, mut y] = area.place(left, y as i32);
+                for d in &mut out[left as usize..right as usize] {
+                    let column = (x >> FIXED_BITS) as usize + area.cell_start as usize;
+                    *d = blend(*d, image[(y >> FIXED_BITS) as usize * stride + column]);
+                    x += area.steps[0][0];
+                    y += area.steps[1][0];
                 }
             }
         });
@@ -398,7 +385,7 @@ pub struct Pixels<'a> {
     /// The part of the image that is shown.
     pub cell: Rect,
     pub blend: SpriteBlend,
-    /// From 1 to 256.
+    /// From 0 to 255.
     pub opacity: u32,
     pub place: Place,
 }
@@ -420,77 +407,62 @@ pub enum Place {
     Affine(AffineArea),
 }
 
-/// A scaled or rotated cell. For a pixel at `d` from `center`, the place in the cell is
-/// `((inverse * d >> 9) + cell) >> 1`, with each product shifted before the sum. Pixels
-/// that fall outside the cell do not change.
+/// A scaled or rotated cell. The numbers have [`AffineArea::FRACTION_BITS`] bits after the
+/// point.
 #[derive(Debug, Clone)]
 pub struct AffineArea {
     pub top: i32,
-    /// For each row from `top` on, the first column and the one after the last.
+    /// For each row from `top` on, the first column and the one after the last. All pixels
+    /// between them show a place inside the cell.
     pub rows: Vec<[i32; 2]>,
-    pub inverse: [[i64; 2]; 2],
-    pub center: [i32; 2],
-    pub cell: [u32; 2],
+    /// How far x and y in the cell move for one pixel to the right and for one down.
+    pub steps: [[i64; 2]; 2],
+    /// The place in the cell for column 0 of the row `top`.
+    pub origin: [i64; 2],
     /// The column of the image where the cell starts.
     pub cell_start: u32,
 }
 
-fn bounds(values: [i64; 4]) -> (i64, i64) {
-    let [a, b, c, d] = values;
-    (a.min(b).min(c).min(d), a.max(b).max(c).max(d))
+const FIXED_BITS: u32 = AffineArea::FRACTION_BITS;
+const FIXED_ONE: f64 = (1 << FIXED_BITS) as f64;
+
+impl AffineArea {
+    pub const FRACTION_BITS: u32 = 16;
+
+    /// The place in the cell for a column of the screen and a row counted from `top`.
+    pub fn place(&self, column: i32, row: i32) -> [i64; 2] {
+        let [x, y] = [column, row].map(i64::from);
+        [0, 1].map(|axis| {
+            let [across, down] = self.steps[axis];
+            self.origin[axis] + across * x + down * y
+        })
+    }
 }
 
-/// Fixed-point transform with 10 fractional bits.
 struct Matrix {
-    forward: [[i64; 2]; 2],
-    inverse: [[i64; 2]; 2],
+    /// From a distance on the screen to one in the cell.
+    inverse: [[f64; 2]; 2],
+    /// How far the rotated cell reaches from its centre, across and down.
+    reach: [f64; 2],
 }
 
 impl Matrix {
-    fn new(affine: Affine) -> Option<Self> {
-        // Larger scales than this overflow ONScripter's 32-bit integers.
-        let limit = |scale: i32| i64::from(scale.clamp(-100_000, 100_000));
+    fn new(affine: Affine, w: i64, h: i64) -> Option<Self> {
+        let limit = |scale: i32| f64::from(scale.clamp(-100_000, 100_000)) / 100.0;
         let (sx, sy) = (limit(affine.scale_x), limit(affine.scale_y));
-        if sx == 0 || sy == 0 {
+        let (width, height) = (w as f64 * sx.abs(), h as f64 * sy.abs());
+        // NScripter shows nothing of a sprite that is less than a pixel wide or high.
+        if width < 1.0 || height < 1.0 {
             return None;
         }
-        let (cos, sin) = if affine.rotation == 0 {
-            (1024, 0)
-        } else {
-            let angle = -std::f64::consts::PI * f64::from(affine.rotation) / 180.0;
-            ((1024.0 * angle.cos()) as i64, (1024.0 * angle.sin()) as i64)
-        };
-        let m = [
-            [cos * sx / 100, -sin * sy / 100],
-            [sin * sx / 100, cos * sy / 100],
-        ];
-        let determinant = sx * sy;
+        // Slightly less than pi. NScripter treats quarter turns as if they fell just short.
+        const NEARLY_PI: f64 = std::f64::consts::PI - 3.2e-15;
+        let angle = f64::from(affine.rotation % 360) * NEARLY_PI / 180.0;
+        let (sin, cos) = angle.sin_cos();
+        let reach = |a: f64, b: f64| (a.abs() * width + b.abs() * height) / 2.0;
         Some(Self {
-            forward: m,
-            inverse: [
-                [
-                    m[1][1] * 10_000 / determinant,
-                    -m[0][1] * 10_000 / determinant,
-                ],
-                [
-                    -m[1][0] * 10_000 / determinant,
-                    m[0][0] * 10_000 / determinant,
-                ],
-            ],
-        })
-    }
-
-    /// Screen positions of the corners, in an order that keeps the inside on one side.
-    fn corners(&self, affine: Affine, w: i64, h: i64, x: i64, y: i64) -> [[i64; 2]; 4] {
-        let m = self.forward;
-        [[-w, -h], [-w, h], [w, h], [w, -h]].map(|[cx, cy]| {
-            let (cx, cy) = (cx / 2, cy / 2);
-            let cx = if affine.scale_x < 0 { -cx } else { cx };
-            let cy = if affine.scale_y < 0 { -cy } else { cy };
-            [
-                (m[0][0] * cx + m[0][1] * cy) / 1024 + x,
-                (m[1][0] * cx + m[1][1] * cy) / 1024 + y,
-            ]
+            inverse: [[cos / sx, -sin / sx], [sin / sy, cos / sy]],
+            reach: [reach(cos, sin), reach(sin, cos)],
         })
     }
 }
@@ -780,20 +752,11 @@ mod tests {
                 }
             }
             Place::Affine(area) => {
-                let inverse = area.inverse;
-                let [w, h] = area.cell.map(i64::from);
-                for (y, &[left, right]) in (area.top..).zip(&area.rows) {
-                    let dy = i64::from(y) - i64::from(sprite.y);
-                    let row_x = ((inverse[0][1] * dy) >> 9) + w;
-                    let row_y = ((inverse[1][1] * dy) >> 9) + h;
+                for (row, &[left, right]) in (0..).zip(&area.rows) {
                     for column in left..right {
-                        let x = i64::from(column) - i64::from(sprite.x);
-                        let source_x = (((inverse[0][0] * x) >> 9) + row_x) >> 1;
-                        let source_y = (((inverse[1][0] * x) >> 9) + row_y) >> 1;
-                        if (0..w).contains(&source_x) && (0..h).contains(&source_y) {
-                            let source_x = source_x as u32 + area.cell_start;
-                            put(column, y, source_x, source_y as u32);
-                        }
+                        let [x, y] = area.place(column, row).map(|n| (n >> FIXED_BITS) as u32);
+                        assert!(x < sprite.width() && y < sprite.height());
+                        put(column, area.top + row, x + area.cell_start, y);
                     }
                 }
             }

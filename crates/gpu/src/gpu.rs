@@ -107,8 +107,8 @@ pub(crate) struct Op {
     pub mode: u32,
     pub weight: u32,
     pub _unused: u32,
-    pub inverse: [i32; 4],
-    pub center: [i32; 2],
+    pub steps: [u32; 4],
+    pub origin: [u32; 2],
     pub cell: [i32; 2],
 }
 
