@@ -32,15 +32,29 @@ impl Engine {
             Dialect::detect(&script.bytes, encoding)
         };
         let vm = Vm::new(script.bytes, dialect, seed)?;
-        let codec = match encoding {
-            Encoding::ShiftJis => encoding_rs::SHIFT_JIS,
-            Encoding::Gbk => encoding_rs::GBK,
-            Encoding::Utf8 => encoding_rs::UTF_8,
-        };
         let files = GameFiles::open(
-            GameDir::new(directory, codec),
+            GameDir::new(directory, codec(encoding)),
             &ArchiveSetOptions::default(),
         )?;
         Ok(Self::new(vm, Box::new(files)))
+    }
+
+    /// Text of the game, such as a window title, as a string.
+    pub fn decode(&self, text: &[u8]) -> String {
+        let codec = codec(self.vm.dialect().encoding);
+        codec.decode_without_bom_handling(text).0.into_owned()
+    }
+
+    /// A file of the game, or `None` if it is missing or damaged.
+    pub fn read_file(&mut self, name: &[u8]) -> Option<Vec<u8>> {
+        self.assets.read(name)
+    }
+}
+
+fn codec(encoding: Encoding) -> &'static encoding_rs::Encoding {
+    match encoding {
+        Encoding::ShiftJis => encoding_rs::SHIFT_JIS,
+        Encoding::Gbk => encoding_rs::GBK,
+        Encoding::Utf8 => encoding_rs::UTF_8,
     }
 }

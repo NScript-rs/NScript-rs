@@ -4,7 +4,8 @@ A new engine, written in Rust, for running NScripter and ONScripter games. The a
 support the features of the original NScripter and of the relevant ONScripter branches,
 with each variant handled as a profile over one shared core.
 
-**Status:** early. The engine core plays *Utakata* without a window, text on screen or sound.
+**Status:** early. Pictures, choices, waits and sound work in several real games. Text on
+screen, saves and menus do not yet.
 
 ## Layout
 
@@ -15,9 +16,19 @@ with each variant handled as a profile over one shared core.
 | `crates/vm` | Interpreter: variables, control flow and calculation. Everything else goes to the host as events. |
 | `crates/engine` | Runs a game without a window: images, effects, waits, buttons and choices. |
 | `crates/render` | Software compositor: sprites, layers, blending and transitions. |
+| `crates/audio` | Sound decoding and mixing. |
+| `crates/player` | The `nscript` program: a window and an audio device around the engine. |
 
-Planned: `profile`, `vm`, `audio`, `plugins` and the
-host applications. Every directory under `crates/` joins the workspace automatically.
+Every directory under `crates/` joins the workspace automatically.
+
+## Playing a game
+
+```sh
+cargo run --release -p nscript-player -- <game folder>
+```
+
+Click, Enter or Space goes on, holding Ctrl skips, and F11 changes to full screen. On Linux,
+building needs the ALSA headers (`libasound2-dev` on Debian and Ubuntu).
 
 ## Working on it
 
