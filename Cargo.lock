@@ -941,6 +941,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "nscript-saves"
+version = "0.1.0"
+
+[[package]]
 name = "nscript-script"
 version = "0.1.0"
 dependencies = [
