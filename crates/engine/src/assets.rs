@@ -8,6 +8,12 @@ pub trait Assets {
     /// as the script wrote it.
     fn read(&mut self, name: &[u8]) -> Option<Vec<u8>>;
 
+    /// The name of a file that is missing where the script looks for it, but is in another
+    /// folder.
+    fn find_elsewhere(&self, _name: &[u8]) -> Option<Vec<u8>> {
+        None
+    }
+
     /// `nsadir`: the game also has archives in this directory.
     fn add_archive_dir(&mut self, _name: &[u8]) {}
 
@@ -18,6 +24,10 @@ pub trait Assets {
 impl Assets for GameFiles {
     fn read(&mut self, name: &[u8]) -> Option<Vec<u8>> {
         GameFiles::read(self, name).ok().flatten()
+    }
+
+    fn find_elsewhere(&self, name: &[u8]) -> Option<Vec<u8>> {
+        self.dir().find_elsewhere(name)
     }
 
     // As in the original engines, a damaged archive is left out.

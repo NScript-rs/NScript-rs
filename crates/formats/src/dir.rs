@@ -66,6 +66,26 @@ impl GameDir {
         Some(path)
     }
 
+    /// Looks for a file in every folder of the game, whatever folder `name` gives. The answer
+    /// is its real name. Some games kept their movies on the disc, and copies of them have the
+    /// movies in a folder that the script does not know.
+    pub fn find_elsewhere(&self, name: &[u8]) -> Option<Vec<u8>> {
+        let (name, _) = self.encoding.decode_without_bom_handling(name);
+        let file = name.rsplit(['/', '\\']).next()?;
+        let mut folders: Vec<_> = fs::read_dir(&self.root)
+            .ok()?
+            .flatten()
+            .filter(|entry| entry.path().is_dir())
+            .filter_map(|entry| entry.file_name().into_string().ok())
+            .collect();
+        folders.sort();
+        folders.iter().find_map(|folder| {
+            let name = format!("{folder}/{file}");
+            let name = self.encoding.encode(&name).0.into_owned();
+            self.resolve(&name).map(|_| name)
+        })
+    }
+
     pub fn load_script(
         &self,
         key_table: Option<&KeyTable>,
@@ -247,6 +267,21 @@ mod tests {
 
         fs::write(temp.0.join("all"), b"loose wins").unwrap();
         assert_eq!(files.read(b"all").unwrap().unwrap(), b"loose wins");
+    }
+
+    #[test]
+    fn files_in_another_folder() {
+        let temp = TempDir::new(&[
+            ("CD/Opening.mp4", b"1"),
+            ("ソ/b.mp4", b"2"),
+            ("c.mp4", b"3"),
+        ]);
+        let find = |name: &str| temp.dir().find_elsewhere(&SHIFT_JIS.encode(name).0);
+        assert_eq!(find("mov/opening.mp4").unwrap(), b"CD/opening.mp4");
+        assert_eq!(find("mov\\b.mp4").unwrap(), b"\x83\x5c/b.mp4");
+        assert_eq!(find("mov/c.mp4"), None);
+        assert_eq!(find("mov/"), None);
+        assert_eq!(find(".."), None);
     }
 
     #[test]

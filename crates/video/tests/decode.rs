@@ -10,11 +10,26 @@
 //! ffmpeg -i clip.mpg -an -vf "select=eq(n\,0)+eq(n\,2)+eq(n\,3)+eq(n\,11)" -fps_mode passthrough \
 //!     -f rawvideo -pix_fmt yuv420p clip.yuv
 //! ```
+//!
+//! `clip.mp4` is the same as MPEG-4 with AAC, turning, with short packets, four vectors in a
+//! macroblock and AC prediction:
+//!
+//! ```sh
+//! ffmpeg -f lavfi -i "testsrc2=size=48x32:rate=25,rotate=2*t" -f lavfi -i sine=frequency=440:sample_rate=22050 \
+//!     -t 0.48 -flags +bitexact -c:v mpeg4 -g 8 -qscale:v 4 -mbd rd -flags:v +mv4+aic+bitexact -ps 120 \
+//!     -c:a aac -b:a 32k -ac 1 -fflags +bitexact clip.mp4
+//! ffmpeg -cpuflags 0 -flags +bitexact -idct simple -i clip.mp4 -an \
+//!     -vf "select=eq(n\,0)+eq(n\,1)+eq(n\,7)+eq(n\,11)" -fps_mode passthrough \
+//!     -f rawvideo -pix_fmt yuv420p clip4.yuv
+//! ```
 
 use nscript_video::{Frame, Movie, MovieError, Plane};
 
 const CLIP: &[u8] = include_bytes!("data/clip.mpg");
 const BARE: &[u8] = include_bytes!("data/clip.m1v");
+const MP4: &[u8] = include_bytes!("data/clip.mp4");
+/// The planes of the pictures 0, 1, 7 and 11 of [`MP4`], as ffmpeg decodes them.
+const MP4_EXPECTED: &[u8] = include_bytes!("data/clip4.yuv");
 /// The planes of the pictures in [`KEPT`], as ffmpeg decodes them.
 const EXPECTED: &[u8] = include_bytes!("data/clip.yuv");
 /// An I, a B, a P and the last picture.
@@ -84,6 +99,46 @@ fn pictures_are_those_of_ffmpeg() {
 }
 
 #[test]
+fn mpeg4_pictures_equal_those_of_ffmpeg() {
+    let mut movie = open(MP4);
+    assert_eq!((movie.width(), movie.height()), (48, 32));
+    assert_eq!((movie.picture_rate(), movie.duration_ms()), (25.0, 480));
+    let first = all_pictures(&mut movie);
+    let times: Vec<u64> = first.iter().map(|p| p.0).collect();
+    assert_eq!(times, (0..12).map(|i| i * 40).collect::<Vec<_>>());
+    for (index, expected) in [0, 1, 7, 11]
+        .into_iter()
+        .zip(MP4_EXPECTED.chunks(PICTURE_LEN))
+    {
+        assert!(first[index].1 == expected, "picture {index}");
+    }
+    movie.rewind();
+    assert_eq!(all_pictures(&mut movie), first);
+    assert_eq!(movie.next_frame().map(|f| f.end_ms()), None);
+    movie.rewind();
+    assert_eq!(movie.next_frame().map(|f| f.end_ms()), Some(40));
+}
+
+#[test]
+fn a_damaged_packet_leaves_the_others() {
+    let mut data = MP4.to_vec();
+    // Inside the first packet of the first picture.
+    let picture = data
+        .windows(4)
+        .position(|w| w == [0, 0, 1, 0xb6])
+        .expect("a picture");
+    data[picture + 14..picture + 24].fill(0xff);
+    let mut movie = open(&data);
+    let damaged = planes(&movie.next_frame().expect("a picture"));
+    let same = damaged
+        .iter()
+        .zip(MP4_EXPECTED)
+        .filter(|(a, b)| a == b)
+        .count();
+    assert!((PICTURE_LEN / 3..PICTURE_LEN).contains(&same), "{same}");
+}
+
+#[test]
 fn rewinding_starts_over() {
     let mut movie = open(CLIP);
     let first = all_pictures(&mut movie);
@@ -140,6 +195,17 @@ fn sound() {
     assert!((182..=184).contains(&rises.count()));
 
     assert!(open(BARE).sound(48000).is_none());
+
+    // The encoder of the MP4 file starts with one frame of silence, which its edit list
+    // leaves out.
+    let movie = open(MP4);
+    assert_eq!(movie.sound_delay_ms(), -46);
+    let mut source = movie.sound(48000).expect("has sound").expect("decodes");
+    let count = source.read(&mut frames);
+    assert!((25000..29000).contains(&count), "{count}");
+    let tone = &frames[4000..22000];
+    let rises = tone.windows(2).filter(|w| w[0][0] < 0.0 && w[1][0] >= 0.0);
+    assert!((164..=166).contains(&rises.count()));
 }
 
 #[test]
@@ -184,6 +250,28 @@ fn errors() {
     let mut no_rate = BARE.to_vec();
     no_rate[7] &= 0xf0;
     assert!(matches!(error(&no_rate), MovieError::BadHeader(_)));
+
+    let replaced = |from: &[u8], to: &[u8]| {
+        let mut data = MP4.to_vec();
+        let at = data
+            .windows(from.len())
+            .position(|w| w == from)
+            .expect("is there");
+        data[at..at + to.len()].copy_from_slice(to);
+        error(&data)
+    };
+    assert_eq!(replaced(b"vide", b"text"), MovieError::NoVideo);
+    assert!(matches!(
+        replaced(b"moov", b"free"),
+        MovieError::BadHeader(_)
+    ));
+    assert!(matches!(
+        replaced(b"mp4v", b"avc1"),
+        MovieError::Unsupported(_)
+    ));
+    // The first picture becomes one between two others.
+    let between = replaced(&[0, 0, 1, 0xb6], &[0, 0, 1, 0xb6, 0x80]);
+    assert!(matches!(between, MovieError::Unsupported(_)));
 }
 
 /// Decodes whatever opens, and checks that it ends.
@@ -216,7 +304,7 @@ fn try_damaged(data: Vec<u8>) {
 
 #[test]
 fn truncated_files() {
-    for file in [CLIP, BARE] {
+    for file in [CLIP, BARE, MP4] {
         for len in (0..file.len()).step_by(11).chain(0..64) {
             try_damaged(file[..len].to_vec());
         }
@@ -261,7 +349,7 @@ impl Random {
 #[test]
 fn damaged_files() {
     let mut random = Random(0x9e37_79b9_7f4a_7c15);
-    for file in [CLIP, BARE] {
+    for file in [CLIP, BARE, MP4] {
         for _ in 0..1500 {
             let mut data = file.to_vec();
             random.damage(&mut data);

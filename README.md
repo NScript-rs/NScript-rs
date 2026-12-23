@@ -6,8 +6,8 @@ with each variant handled as a profile over one shared core.
 
 **Status:** early. Nine real games start and play through their first scenes, with
 pictures, text, choices, effects, movies, sound commands, saves and the right-click menu. No
-game has been played to its end yet. Movies other than MPEG-1 and typing text into a game do
-not work yet.
+game has been played to its end yet. Movies other than MPEG-1 and plain MPEG-4 (Simple
+Profile, in MP4 files) and typing text into a game do not work yet.
 
 ## Layout
 
@@ -22,7 +22,7 @@ not work yet.
 | `crates/gpu` | The same drawing on a graphics card with wgpu, and window output. |
 | `crates/text` | Fonts, line breaking, ruby and the waits inside text. |
 | `crates/audio` | Sound decoding and mixing. |
-| `crates/video` | MPEG-1 movies. |
+| `crates/video` | MPEG-1 movies, and MPEG-4 Simple Profile in MP4 files. |
 | `crates/saves` | Reads and writes the save files of the original engines. |
 | `crates/player` | The `nscript` program: a window and an audio device around the engine. |
 

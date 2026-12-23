@@ -10,6 +10,7 @@ use nscript_script::{Dialect, Encoding, Env};
 use nscript_vm::Vm;
 
 const MOVIE: &[u8] = include_bytes!("../../video/tests/data/clip.mpg");
+const MP4: &[u8] = include_bytes!("../../video/tests/data/clip.mp4");
 
 struct Files;
 
@@ -17,6 +18,7 @@ impl Assets for Files {
     fn read(&mut self, name: &[u8]) -> Option<Vec<u8>> {
         match name {
             b"clip.mpg" => Some(MOVIE.to_vec()),
+            b"CD/clip.mp4" => Some(MP4.to_vec()),
             b"broken.mpg" => Some(b"no movie".to_vec()),
             // Two pixels, red and blue, in a 24 bit BMP.
             b"two.bmp" => {
@@ -29,6 +31,10 @@ impl Assets for Files {
             }
             _ => None,
         }
+    }
+
+    fn find_elsewhere(&self, name: &[u8]) -> Option<Vec<u8>> {
+        (name == b"mov/clip.mp4").then(|| b"CD/clip.mp4".to_vec())
     }
 }
 
@@ -225,4 +231,24 @@ fn skipping_stops_at_a_choice_that_asks_again() {
     let waiting = game.input(Input::Skip(true));
     assert!(matches!(waiting, Waiting::Button(_)));
     assert_eq!(game.int(1), 2);
+}
+
+#[test]
+fn an_mp4_movie_keeps_its_shape_and_can_be_in_another_folder() {
+    // 48x32 on 640x480 leaves 26 rows free above and below.
+    let mut game = Game::new(
+        "",
+        "*start\nbg #00ff00,1\nmpegplay \"mov/clip.mp4\",0\nmov %0,1\nclick",
+    );
+    let black = 0;
+    assert_eq!(game.pixel(320, 20), black);
+    assert_ne!(game.pixel(320, 240), black);
+    let requests = game.engine.take_requests();
+    let sound = requests.iter().find_map(|r| match r {
+        Request::MovieSound { file, .. } => Some(file.as_slice()),
+        _ => None,
+    });
+    assert_eq!(sound, Some(&b"CD/clip.mp4"[..]));
+    game.after(500);
+    assert_eq!((game.int(0), game.pixel(320, 20)), (1, 0x00ff00));
 }

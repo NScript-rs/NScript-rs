@@ -2,10 +2,10 @@
 
 //! Movies, which cover the screen until they end or the player clicks.
 
-use nscript_render::{Rect, Surface, resize};
+use nscript_render::{Rect, Surface, resize, rgb};
 use nscript_vm::Result;
 
-use crate::{Engine, Request, args::Args, engine::Wait, sounds};
+use crate::{Assets, Engine, Request, args::Args, engine::Wait, sounds};
 
 /// A movie on the screen.
 pub(crate) struct Playing {
@@ -47,25 +47,36 @@ impl Engine {
         let is_loop = has(b"loop") && !is_beside;
         let has_sound = !has(b"nosound");
 
-        let opened = crate::Assets::read(&mut self.files, file)
+        let mut file = file.to_vec();
+        let mut data = self.files.read(&file);
+        if data.is_none()
+            && let Some(found) = self.files.find_elsewhere(&file)
+        {
+            data = self.files.read(&found);
+            file = found;
+        }
+        let opened = data
             .ok_or("the file is missing".into())
             .and_then(|data| nscript_video::Movie::open(data).map_err(|e| e.to_string()));
         let movie = match opened {
             Ok(movie) => movie,
             Err(e) => {
-                let file = self.decode(file);
+                let file = self.decode(&file);
                 self.requests
                     .push(Request::Warning(format!("cannot play {file}: {e}")));
                 return Ok(true);
             }
         };
+        // ONScripter left such movies to the player of the phone, which keeps their shape.
+        let mut area = area;
+        if position.is_none() && movie.has_square_pixels() {
+            area = fit(movie.width(), movie.height(), area);
+            self.screen.fill(self.screen.rect(), rgb(0, 0, 0));
+        }
         if has_sound {
             self.sounds.stop_music();
             self.requests.push(sounds::request("playstop", &[]));
-            self.requests.push(Request::MovieSound {
-                file: file.to_vec(),
-                is_loop,
-            });
+            self.requests.push(Request::MovieSound { file, is_loop });
         }
         self.wait = Wait::Movie(Box::new(Playing {
             movie,
@@ -85,7 +96,6 @@ impl Engine {
         let Wait::Movie(playing) = &mut self.wait else {
             return;
         };
-        let picture_time = (1000.0 / playing.movie.picture_rate()).max(1.0);
         while playing.next <= now {
             let Some(frame) = playing.movie.next_frame() else {
                 if playing.is_loop && playing.next > playing.start {
@@ -95,8 +105,7 @@ impl Engine {
                 }
                 return self.end_movie();
             };
-            let end = playing.start + (frame.time_ms() as f64 + picture_time).round() as u64;
-            playing.next = end.max(playing.next + 1);
+            playing.next = (playing.start + frame.end_ms()).max(playing.next + 1);
             // Every picture has to be decoded, but the late ones are not shown.
             if playing.next > now {
                 show(&mut self.screen, frame.to_surface(), playing.area);
@@ -113,6 +122,18 @@ impl Engine {
             self.redraw_all();
         }
     }
+}
+
+/// The largest place of this shape in the middle of `area`.
+fn fit(width: u32, height: u32, area: Rect) -> Rect {
+    let [width, height, w, h] = [width.into(), height.into(), area.w.into(), area.h.into()];
+    let (new_w, new_h): (i64, i64) = match width * h < w * height {
+        true => (width * h / height, h),
+        false => (w, height * w / width),
+    };
+    let (left, top) = ((w - new_w) / 2, (h - new_h) / 2);
+    let [left, top, new_w, new_h] = [left, top, new_w, new_h].map(|n| n as i32);
+    Rect::new(area.x + left, area.y + top, new_w, new_h)
 }
 
 fn show(screen: &mut Surface, picture: Surface, area: Rect) {

@@ -200,6 +200,10 @@ impl Assets for Files {
         own.or_else(|| self.storage.read(name))
     }
 
+    fn find_elsewhere(&self, name: &[u8]) -> Option<Vec<u8>> {
+        self.assets.find_elsewhere(name)
+    }
+
     fn add_archive_dir(&mut self, name: &[u8]) {
         self.assets.add_archive_dir(name);
     }

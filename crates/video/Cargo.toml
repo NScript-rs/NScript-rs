@@ -1,6 +1,6 @@
 [package]
 name = "nscript-video"
-description = "MPEG-1 movie decoding for NScripter and ONScripter games"
+description = "MPEG-1 and MPEG-4 movie decoding for NScripter and ONScripter games"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

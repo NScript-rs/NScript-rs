@@ -22,7 +22,7 @@
 use crate::MovieError;
 use crate::bits::{Bits, next_start_code};
 use crate::idct::idct;
-use crate::motion::{Reference, predict};
+use crate::motion::{Mode, Reference, predict};
 use crate::vlc;
 
 pub(crate) const PICTURE: u8 = 0x00;
@@ -45,7 +45,7 @@ const RATES: [(u32, u32); 8] = [
 
 /// Where each coefficient of the stream lies in a block.
 #[rustfmt::skip]
-const ZIG_ZAG: [u8; 64] = [
+pub(crate) const ZIG_ZAG: [u8; 64] = [
      0,  1,  8, 16,  9,  2,  3, 10,
     17, 24, 32, 25, 18, 11,  4,  5,
     12, 19, 26, 33, 40, 48, 41, 34,
@@ -145,12 +145,25 @@ pub(crate) struct Planes {
 }
 
 impl Planes {
-    fn black(macroblocks: usize) -> Self {
+    pub(crate) fn black(macroblocks: usize) -> Self {
         Planes {
             y: vec![16; macroblocks * 256],
             cb: vec![128; macroblocks * 64],
             cr: vec![128; macroblocks * 64],
         }
+    }
+
+    pub(crate) fn clear(&mut self) {
+        self.y.fill(16);
+        self.cb.fill(128);
+        self.cr.fill(128);
+    }
+
+    /// Both must have the same size.
+    pub(crate) fn copy_from(&mut self, other: &Planes) {
+        self.y.copy_from_slice(&other.y);
+        self.cb.copy_from_slice(&other.cb);
+        self.cr.copy_from_slice(&other.cr);
     }
 }
 
@@ -247,9 +260,7 @@ impl Decoder {
         self.sequence = sequence;
         self.pending = false;
         for planes in [&mut self.current, &mut self.forward, &mut self.backward] {
-            planes.y.fill(16);
-            planes.cb.fill(128);
-            planes.cr.fill(128);
+            planes.clear();
         }
     }
 
@@ -438,7 +449,7 @@ impl Decoder {
         let (column, row) = (address % self.width, address / self.width);
         let stride = self.width * 16;
         let current = &mut self.current;
-        let mut apply = |from: &Planes, motion: &Motion, coding: Coding, average: bool| {
+        let mut apply = |from: &Planes, motion: &Motion, coding: Coding, mode: Mode| {
             let shift = u32::from(coding.whole_pixels);
             let (x, y) = (motion.x << shift, motion.y << shift);
             let luma = Reference {
@@ -449,7 +460,7 @@ impl Decoder {
                 &luma,
                 (column * 32) as isize + x as isize,
                 (row * 32) as isize + y as isize,
-                average,
+                mode,
                 &mut current.y[(row * stride + column) * 16..],
                 stride,
             );
@@ -462,25 +473,24 @@ impl Decoder {
                     data: from,
                     stride: stride / 2,
                 };
-                predict::<8>(&chroma, x, y, average, &mut to[at..], stride / 2);
+                predict::<8>(&chroma, x, y, mode, &mut to[at..], stride / 2);
             }
         };
 
         if picture.kind != Kind::Between {
             // The newest reference picture is in `forward` while another one is decoded.
-            apply(&self.forward, &slice.forward, picture.forward, false);
+            apply(&self.forward, &slice.forward, picture.forward, Mode::Copy);
             return;
         }
         if slice.forward.used {
-            apply(&self.forward, &slice.forward, picture.forward, false);
+            apply(&self.forward, &slice.forward, picture.forward, Mode::Copy);
         }
         if slice.backward.used || !slice.forward.used {
-            apply(
-                &self.backward,
-                &slice.backward,
-                picture.backward,
-                slice.forward.used,
-            );
+            let mode = match slice.forward.used {
+                true => Mode::Average,
+                false => Mode::Copy,
+            };
+            apply(&self.backward, &slice.backward, picture.backward, mode);
         }
     }
 
@@ -585,7 +595,7 @@ impl Decoder {
 
 /// Writes an 8x8 block, or adds it to the prediction.
 #[inline]
-fn put(to: &mut [u8], stride: usize, intra: bool, values: impl Fn(usize) -> [i32; 8]) {
+pub(crate) fn put(to: &mut [u8], stride: usize, intra: bool, values: impl Fn(usize) -> [i32; 8]) {
     for y in 0..8 {
         let out: &mut [u8; 8] = to[y * stride..].first_chunk_mut().expect("block inside");
         let values = values(y);

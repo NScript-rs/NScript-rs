@@ -43,6 +43,11 @@ impl<'a> Bits<'a> {
         Bits { data, at: 0 }
     }
 
+    /// How many bits have been read.
+    pub(crate) fn position(&self) -> usize {
+        self.at
+    }
+
     /// The next `count` bits, of which there may be 1 to 24.
     #[inline]
     pub(crate) fn peek(&self, count: u32) -> u32 {

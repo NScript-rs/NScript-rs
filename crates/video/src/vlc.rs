@@ -22,7 +22,7 @@
 use crate::bits::Bits;
 
 /// A code, its length in bits and its value.
-type Code = (u16, u8, i32);
+pub(crate) type Code = (u16, u8, i32);
 
 #[derive(Clone, Copy)]
 struct Entry {
@@ -66,7 +66,7 @@ pub(crate) struct Vlc<const N: usize> {
 impl<const N: usize> Vlc<N> {
     const BITS: u32 = N.trailing_zeros();
 
-    const fn new(codes: &[Code]) -> Self {
+    pub(crate) const fn new(codes: &[Code]) -> Self {
         Vlc {
             entries: table(codes, Self::BITS),
         }

@@ -13,7 +13,7 @@ use symphonia::core::formats::{FormatOptions, FormatReader, TrackType};
 use symphonia::core::io::{MediaSource, MediaSourceStream};
 use symphonia::core::packet::Packet;
 use symphonia::core::units::{Duration, Timestamp};
-use symphonia::default::formats::MpaReader;
+use symphonia::default::formats::{AdtsReader, MpaReader};
 
 use crate::{Frame, Source};
 
@@ -59,6 +59,9 @@ pub fn decode(data: Vec<u8>, rate: u32) -> Result<Box<dyn Source>, SoundError> {
     }
     if data.starts_with(b"OggS") {
         boxed(Stream::new(Input::ogg(&data)?)?, rate)
+    } else if is_aac(&data) {
+        let input = Input::Aac(Arc::new(data));
+        boxed(Stream::new(input)?, rate)
     } else {
         let len = data.len();
         mpeg_audio(data, 0, len, rate)
@@ -538,6 +541,12 @@ fn mpeg_frame_len(header: u32) -> Option<usize> {
     Some(slots * kbps / hz + padding)
 }
 
+/// AAC with ADTS headers, as this project makes it from MP4 files. They look like MPEG audio
+/// of the layer that does not exist.
+fn is_aac(data: &[u8]) -> bool {
+    matches!(data, [0xff, second, ..] if second & 0xf6 == 0xf0)
+}
+
 /// Finds the first frame: one that is followed by a matching frame or by the end.
 fn find_mpeg(data: &[u8]) -> Option<usize> {
     let header = |at: usize| {
@@ -780,6 +789,7 @@ enum Input {
         start: usize,
         end: usize,
     },
+    Aac(Arc<Vec<u8>>),
     Ogg {
         packets: Vec<Box<[u8]>>,
         /// Frames to drop from the start, and the number to keep after that.
@@ -821,38 +831,50 @@ impl Input {
 
 /// A decoder and its place in the input.
 struct Playing {
-    reader: Option<(MpaReader<'static>, u32)>,
+    reader: Option<(Box<dyn FormatReader>, u32)>,
     next_packet: usize,
     decoder: Box<dyn AudioDecoder>,
 }
 
 fn open(input: &Input) -> Result<Playing, SoundError> {
-    let (reader, decoder) = match input {
-        Input::Mpeg { data, start, end } => {
-            let bytes = Bytes {
-                data: Arc::clone(data),
-                start: *start,
-                end: *end,
-                at: 0,
-            };
-            let stream = MediaSourceStream::new(Box::new(bytes), Default::default());
-            let reader = MpaReader::try_new(stream, FormatOptions::default()).map_err(broken)?;
-            let track = reader
-                .default_track(TrackType::Audio)
-                .ok_or_else(|| broken("no audio track"))?;
-            let params = track
-                .codec_params
-                .as_ref()
-                .and_then(|p| p.audio())
-                .ok_or_else(|| broken("no audio track"))?;
-            let decoder = make_decoder(params)?;
-            let track = track.id;
-            (Some((reader, track)), decoder)
-        }
-        Input::Ogg { packets, .. } => (None, vorbis_decoder(packets)?),
+    let stream = |data: &Arc<Vec<u8>>, start: usize, end: usize| {
+        let bytes = Bytes {
+            data: Arc::clone(data),
+            start,
+            end,
+            at: 0,
+        };
+        MediaSourceStream::new(Box::new(bytes), Default::default())
     };
+    let options = FormatOptions::default();
+    let reader: Box<dyn FormatReader> = match input {
+        Input::Mpeg { data, start, end } => {
+            let stream = stream(data, *start, *end);
+            Box::new(MpaReader::try_new(stream, options).map_err(broken)?)
+        }
+        Input::Aac(data) => {
+            let stream = stream(data, 0, data.len());
+            Box::new(AdtsReader::try_new(stream, options).map_err(broken)?)
+        }
+        Input::Ogg { packets, .. } => {
+            return Ok(Playing {
+                reader: None,
+                next_packet: HEADER_PACKETS,
+                decoder: vorbis_decoder(packets)?,
+            });
+        }
+    };
+    let track = reader
+        .default_track(TrackType::Audio)
+        .ok_or_else(|| broken("no audio track"))?;
+    let params = track
+        .codec_params
+        .as_ref()
+        .and_then(|p| p.audio())
+        .ok_or_else(|| broken("no audio track"))?;
+    let (decoder, track) = (make_decoder(params)?, track.id);
     Ok(Playing {
-        reader,
+        reader: Some((reader, track)),
         next_packet: HEADER_PACKETS,
         decoder,
     })
@@ -928,7 +950,7 @@ impl Stream {
                     playing.next_packet += 1;
                     next.map(|data| packet(data))
                 }
-                (None, Input::Mpeg { .. }) => None,
+                (None, Input::Mpeg { .. } | Input::Aac(_)) => None,
             };
             let Some(next) = next else { break };
             let audio = match playing.decoder.decode(&next) {

@@ -26,15 +26,24 @@ pub(crate) struct Reference<'a> {
     pub(crate) stride: usize,
 }
 
+/// What happens to values between two pixels, and to what is there already.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Mode {
+    Copy,
+    /// Halves are rounded down, not up.
+    CopyDown,
+    /// The mean with what is there already.
+    Average,
+}
+
 /// Puts the `N`x`N` block of `from` that lies at `(x, y)`, counted in half pixels,
-/// into `to`, whose rows are `stride` apart. With `average` it is averaged with what
-/// `to` holds. Pixels outside the reference repeat its edge.
+/// into `to`, whose rows are `stride` apart. Pixels outside the reference repeat its edge.
 #[inline]
 pub(crate) fn predict<const N: usize>(
     from: &Reference,
     x: isize,
     y: isize,
-    average: bool,
+    mode: Mode,
     to: &mut [u8],
     stride: usize,
 ) {
@@ -64,14 +73,16 @@ pub(crate) fn predict<const N: usize>(
         (&edge[..], 17)
     };
 
-    match average {
-        false => interpolate::<N, false>(data, data_stride, half_x, half_y, to, stride),
-        true => interpolate::<N, true>(data, data_stride, half_x, half_y, to, stride),
-    }
+    let draw = match mode {
+        Mode::Copy => interpolate::<N, false, false>,
+        Mode::CopyDown => interpolate::<N, false, true>,
+        Mode::Average => interpolate::<N, true, false>,
+    };
+    draw(data, data_stride, half_x, half_y, to, stride);
 }
 
 #[inline]
-fn interpolate<const N: usize, const AVERAGE: bool>(
+fn interpolate<const N: usize, const AVERAGE: bool, const DOWN: bool>(
     data: &[u8],
     data_stride: usize,
     half_x: bool,
@@ -80,7 +91,8 @@ fn interpolate<const N: usize, const AVERAGE: bool>(
     stride: usize,
 ) {
     let row = |at: usize| -> &[u8; N] { data[at..].first_chunk().expect("block inside") };
-    let mean = |a: u8, b: u8| (u16::from(a) + u16::from(b)).div_ceil(2) as u8;
+    let down = u16::from(DOWN);
+    let mean = |a: u8, b: u8| ((u16::from(a) + u16::from(b) + 1 - down) / 2) as u8;
     for y in 0..N {
         let at = y * data_stride;
         let line: [u8; N] = match (half_x, half_y) {
@@ -98,7 +110,7 @@ fn interpolate<const N: usize, const AVERAGE: bool>(
                 let (c, d) = (row(at + data_stride), row(at + data_stride + 1));
                 std::array::from_fn(|i| {
                     let sum = u16::from(a[i]) + u16::from(b[i]) + u16::from(c[i]) + u16::from(d[i]);
-                    ((sum + 2) / 4) as u8
+                    ((sum + 2 - down) / 4) as u8
                 })
             }
         };
