@@ -189,6 +189,15 @@ impl Reader<'_> {
         Ok(var)
     }
 
+    /// Reads a variable inside displayed text, and the spaces after it. Unlike the other
+    /// readers this does not skip a comma, which is part of the text.
+    pub fn read_inline_var(&mut self, env: &dyn Env) -> Result<Option<VarRef>> {
+        let mut pos = self.begin();
+        let var = self.var_ref(&mut pos, env)?;
+        self.pos = self.space(pos);
+        Ok(var)
+    }
+
     /// Reads a `getparam` target. The flag is set for `i%n` and `s%n`.
     pub fn read_param(&mut self, env: &dyn Env) -> Result<Option<(VarRef, bool)>> {
         let start = self.begin();

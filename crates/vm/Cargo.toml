@@ -1,0 +1,18 @@
+[package]
+name = "nscript-vm"
+description = "NScripter interpreter: variables, control flow and calculation, without graphics or sound"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+nscript-script = { path = "../script" }
+
+[dev-dependencies]
+encoding_rs = "0.8"
+nscript-formats = { path = "../formats" }
