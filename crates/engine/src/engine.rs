@@ -4,6 +4,7 @@
 
 use std::collections::BTreeSet;
 
+use nscript_lua::Value;
 use nscript_render::{PluginEffect, Rect, Scene, Sprite, Surface, Transparency, Window, rgb};
 use nscript_script::{ArgValue, VarRef};
 use nscript_text::{Font, TextWindow};
@@ -16,6 +17,7 @@ use crate::{
     effect::{Effect, Effects, Running},
     extras::Extras,
     images,
+    lua::{LuaSide, Purpose},
     menu::{Menu, MenuSettings, Page},
     movie::Playing,
     saving::Saving,
@@ -153,7 +155,7 @@ pub struct Engine {
     pub(crate) now: u64,
     pub(crate) wait: Wait,
     /// An event that must wait until the text window has faded.
-    postponed: Option<Event>,
+    pub(crate) postponed: Option<Event>,
     /// An error from input, for the next update to return.
     pub(crate) failure: Option<Error>,
     pub(crate) requests: Vec<Request>,
@@ -201,6 +203,7 @@ pub struct Engine {
     pub(crate) skipping: bool,
     pub(crate) control_held: bool,
     random: u32,
+    pub(crate) lua: LuaSide,
 }
 
 /// Most commands and characters that one update carries out.
@@ -274,6 +277,7 @@ impl Engine {
             skipping: false,
             control_held: false,
             random: 0x2545_f491,
+            lua: LuaSide::default(),
         }
     }
 
@@ -285,6 +289,11 @@ impl Engine {
     /// The picture to show.
     pub fn screen(&self) -> &Surface {
         &self.screen
+    }
+
+    /// Tells the engine that the sound on a channel of `dwave` is over.
+    pub fn sound_ended(&mut self, channel: i32) {
+        self.sounds.channels.remove(&channel);
     }
 
     pub fn vm(&self) -> &Vm {
@@ -340,7 +349,11 @@ impl Engine {
             .chain(&self.scene.portraits)
             .chain(&self.scene.overlays);
         let changes = sprites.filter_map(Sprite::next_change);
-        changes.chain(end).chain(self.next_layer_change()).min()
+        changes
+            .chain(end)
+            .chain(self.next_layer_change())
+            .chain(self.next_lua_animation())
+            .min()
     }
 
     /// Runs the game up to `now`, in milliseconds from any starting point. The time must not
@@ -354,6 +367,7 @@ impl Engine {
             return Err(error);
         }
         self.advance_animations();
+        self.animate_with_lua();
         let result = self.run();
         self.show_new_text();
         result
@@ -361,12 +375,19 @@ impl Engine {
 
     fn run(&mut self) -> Result<()> {
         for _ in 0..MAX_STEPS {
+            self.start_lua_call()?;
             self.advance_wait();
             if !matches!(self.wait, Wait::Nothing) {
                 return Ok(());
             }
             if self.postponed.is_none() && self.in_text {
                 self.advance_text()?;
+                continue;
+            }
+            if self.postponed.is_none() && self.is_in_lua() {
+                if !self.advance_lua()? {
+                    return Ok(());
+                }
                 continue;
             }
             if self
@@ -394,12 +415,17 @@ impl Engine {
         Ok(())
     }
 
-    fn handle(&mut self, event: Event) -> Result<()> {
+    pub(crate) fn handle(&mut self, event: Event) -> Result<()> {
         self.show_new_text();
         match event {
             Event::Text { .. } if self.hides_text() => return Ok(()),
             Event::Newline if self.hides_line_end() => return Ok(()),
             _ => {}
+        }
+        let starts_game =
+            matches!(&event, Event::Command { name, .. } if matches!(*name, "game" | "reset"));
+        if !starts_game {
+            self.begin_line_for_lua();
         }
         let begins_page = match &event {
             Event::Text { .. } => true,
@@ -409,6 +435,7 @@ impl Engine {
         if begins_page {
             self.begin_page();
         }
+        let shown_by_lua = self.vm.calls_lua("text") || self.vm.calls_lua("text0");
         match event {
             Event::Command { name, args } => {
                 if name == "print" && self.has_nothing_to_print() {
@@ -424,9 +451,16 @@ impl Engine {
                     self.command(name, &args)?;
                 }
             }
-            Event::Text { .. } if !self.text_shown => {
+            Event::Text { .. } if !self.text_shown && !shown_by_lua => {
                 self.show_window(true);
                 self.postponed = Some(event);
+            }
+            Event::Text { text, .. } if shown_by_lua => {
+                let purpose = match self.vm.calls_lua("text0") {
+                    true => Purpose::Text0,
+                    false => Purpose::Text,
+                };
+                self.lua.plan(purpose, vec![Value::Str(text)]);
             }
             Event::Text { mut text, mode } => {
                 self.extras.page_has_text = true;
@@ -438,17 +472,18 @@ impl Engine {
             Event::Pretext(_) if self.extras.tag_for_page && self.extras.page_has_text => {}
             Event::Pretext(tag) => {
                 self.extras.set_tag(&tag);
+                if self.plan_lua("tag", Purpose::Tag, vec![Value::Str(tag)]) {
+                    return Ok(());
+                }
                 if let Some(label) = self.tag_routine.clone() {
                     self.vm.gosub(&label)?;
                 }
             }
+            Event::Lua { name, args } => self.plan_lua_command(name, args),
             Event::Unsupported(name) => {
                 self.ignored.insert(name);
             }
-            Event::End => {
-                self.save_globals();
-                self.wait = Wait::Ended;
-            }
+            Event::End => self.end_game(),
             _ => {}
         }
         Ok(())
@@ -483,7 +518,8 @@ impl Engine {
                 });
                 if last {
                     self.wait = Wait::Nothing;
-                    if self.effect_blank > 0 && !self.is_skipping() {
+                    let pauses = !self.is_skipping() && !self.is_in_lua_animation();
+                    if self.effect_blank > 0 && pauses {
                         self.pause(Some(self.effect_blank), false);
                     }
                 }
@@ -608,11 +644,16 @@ impl Engine {
             // Nothing is shown until a later command.
             return;
         }
+        self.compose();
+        let mut to = self.screen.clone();
+        self.scene.draw(&mut to, self.screen.rect());
+        self.start_effect_to(effect, to);
+    }
+
+    /// Changes the screen to a picture.
+    pub(crate) fn start_effect_to(&mut self, effect: &Effect, to: Surface) {
         let (number, duration) = self.shorten(effect);
         let from = self.screen.clone();
-        self.compose();
-        let mut to = from.clone();
-        self.scene.draw(&mut to, from.rect());
         let mask = effect.mask.as_ref().filter(|_| matches!(number, 15 | 18));
         let mask = mask.and_then(|name| {
             let sprite = images::load_image(name, &mut self.vm, &mut self.files)?;
@@ -645,7 +686,8 @@ impl Engine {
     }
 
     pub fn input(&mut self, input: Input) {
-        if self.extra_input(input) {
+        self.lua.inputs.note(input);
+        if matches!(input, Input::Release(_)) || self.extra_input(input) {
             return;
         }
         if self.text_settings.automatic && !matches!(input, Input::Move { .. } | Input::Skip(false))
@@ -681,7 +723,11 @@ impl Engine {
             Input::Press(Key::A) => self.start_automatic(),
             Input::Press(Key::Up) => self.move_to_button(1),
             Input::Press(Key::Down) => self.move_to_button(-1),
-            Input::MouseDown | Input::MiddleClick | Input::WheelUp | Input::Press(_) => {}
+            Input::MouseDown
+            | Input::MiddleClick
+            | Input::WheelUp
+            | Input::Press(_)
+            | Input::Release(_) => {}
         }
     }
 

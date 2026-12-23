@@ -29,6 +29,7 @@ fn show(event: &Event) -> String {
             format!("{name} {}", args.join(",")).trim_end().into()
         }
         Event::Unsupported(name) => format!("?{}", text(name)),
+        Event::Lua { name, args } => format!("lua {}<{}>", text(name), text(args)),
         Event::Text { text: t, .. } => format!("{:?}", text(t)),
         Event::Newline => "/".into(),
         Event::Pretext(t) => format!("[{}]", text(t)),
@@ -187,7 +188,7 @@ fn user_commands() {
     let (out, _) = run("getparam %0,$0:_wait %0:return", "f 3,\"x\":_wait 1");
     assert_eq!(out, "wait 3 wait 1");
     let (out, _) = run("return", "wait 4:l 1,2:_wait 1");
-    assert_eq!(out, "wait -4 ?l wait 1");
+    assert_eq!(out, "wait -4 lua l<1,2> wait 1");
 
     // One at a time, and by reference.
     let (_, vm) = run("getparam %0:getparam i%1,s%2:return", "f 5,%7,$8");
@@ -302,4 +303,72 @@ fn evaluating_parts_of_strings() {
     assert_eq!(vm.evaluate_int(b"24;#FFFFFF"), Ok((24, 2)));
     assert_eq!(vm.evaluate_str(b"$5"), Ok((b"abc".to_vec(), 2)));
     assert_eq!(vm.evaluate_int(b""), Ok((0, 0)));
+}
+
+#[test]
+fn every_line_of_text_begins_with_a_tag() {
+    // NScripter 3.07 does this, too.
+    let run = |body: &str| {
+        let script = format!(
+            "*define\npretextgosub *p\ngame\n*p\nwait 1\nえ\nreturn\n*s\nう\nreturn\n*start\n{body}\nend\n"
+        );
+        let mut vm = start(&script);
+        let mut out = Vec::new();
+        loop {
+            match vm.run().unwrap() {
+                Event::End => break,
+                Event::Command { .. } | Event::Newline => {}
+                Event::Pretext(tag) => {
+                    out.push(format!("[{}]", String::from_utf8_lossy(&tag)));
+                    vm.gosub(b"p").unwrap();
+                }
+                Event::Text { text, .. } => out.push(String::from_utf8_lossy(&text).into_owned()),
+                other => panic!("{other:?}"),
+            }
+        }
+        out.join("")
+    };
+    assert_eq!(run("あ\n[a]い\n\nか"), "[]えあ[a]えい[]えか");
+    assert_eq!(run("あ\ngosub *s\nい"), "[]えあ[]えう[]えい");
+    // A tag alone counts for the next text.
+    assert_eq!(run("[a]\nwait 1\nい\nう"), "[a]えい[]えう");
+}
+
+#[test]
+fn commands_from_outside_the_script() {
+    let mut vm =
+        start("*define\nluasub l\ndefsub d\ngame\n*start\nwait 1\nwait 2\n*d\nreturn\nend\n");
+    assert_eq!(show(&vm.run().unwrap()), "game");
+    assert_eq!(show(&vm.run().unwrap()), "wait 1");
+    let run = |vm: &mut Vm, source: &str| {
+        let source = source.as_bytes().into();
+        let mut pos = 0;
+        let mut out = Vec::new();
+        loop {
+            match vm.run_source(&source, &mut pos) {
+                Ok(Event::Returned) => break out.join(" "),
+                Ok(Event::End) => break "end".into(),
+                Ok(event) => out.push(show(&event)),
+                Err(e) => out.push(e.to_string()),
+            }
+        }
+    };
+    let source = "mov %1,3:if %1=3 wait %1:l 4";
+    assert_eq!(run(&mut vm, source), "wait 3 lua l<4>");
+    for jump in ["goto *d", "return", "d", "jumpf"] {
+        assert!(run(&mut vm, jump).contains("not allowed"), "{jump}");
+    }
+    assert_eq!(vm.line(), 6);
+    assert_eq!(show(&vm.clone().run().unwrap()), "wait 2");
+    assert_eq!(run(&mut vm.clone(), "end"), "end");
+    assert_eq!(run(&mut vm, "reset"), "reset");
+    assert_eq!(show(&vm.run().unwrap()), "wait 1");
+}
+
+#[test]
+fn what_lua_takes_over() {
+    let script = "*define\nluacall Tag\nluacall text0\ngame\n*start\n[a]い%1\nう\nend\n";
+    let mut vm = start(script);
+    assert_eq!(trace_of(&mut vm), "game [a] \"い%1\" / [] \"う\" /");
+    assert!(vm.calls_lua("tag") && !vm.calls_lua("text"));
 }

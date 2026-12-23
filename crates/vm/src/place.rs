@@ -4,7 +4,10 @@
 
 use std::sync::Arc;
 
-use crate::{Error, Result, Vm, vm::Frame};
+use crate::{
+    Error, Result, Vm,
+    vm::{Frame, LineStart},
+};
 
 /// A position that a script can go on from.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -125,6 +128,9 @@ impl Vm {
                     SavedFrame::Call { offset } => Frame::Call {
                         next: position(offset)?,
                         after_text: false,
+                        // If text stands right there, the call was about its start.
+                        line_start: LineStart::Told,
+                        for_tag: false,
                     },
                     SavedFrame::Loop {
                         variable,
@@ -145,6 +151,7 @@ impl Vm {
         self.last_tilde = None;
         self.leaving_loop = false;
         self.after_text = false;
+        self.line_start = LineStart::Unknown;
         self.defining = false;
         self.ended = false;
         Ok(())

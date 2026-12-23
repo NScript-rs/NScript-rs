@@ -14,6 +14,7 @@ workspace = true
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 encoding_rs = "0.8"
 nscript-formats = { path = "../formats" }
+nscript-lua = { path = "../lua" }
 nscript-render = { path = "../render" }
 nscript-saves = { path = "../saves" }
 nscript-script = { path = "../script" }

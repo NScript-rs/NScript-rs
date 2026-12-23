@@ -397,6 +397,7 @@ impl Engine {
         self.save_globals();
         self.clear_state();
         self.vm.define_again()?;
+        self.lua.start_again();
         self.saving = Saving::default();
         self.menu_settings = MenuSettings::new(&self.vm);
         self.menu_enabled = true;

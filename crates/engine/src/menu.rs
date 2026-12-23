@@ -454,13 +454,25 @@ impl Engine {
                 self.reset();
             }
             Action::End => {
-                self.save_globals();
-                self.wait = Wait::Ended;
+                self.wait = Wait::Nothing;
+                self.end_game();
             }
-            Action::Store { target, .. } => self.store(target.as_ref(), 1)?,
+            Action::Store { target, .. } => {
+                self.lua.yes = true;
+                self.store(target.as_ref(), 1)?;
+            }
             Action::Message(_) => {}
         }
         Ok(())
+    }
+
+    /// `NSYesNoBox`: asks the player, and keeps the answer for Lua.
+    pub(crate) fn ask_for_lua(&mut self, text: Vec<u8>) {
+        self.open_menu(Page::Ask(Action::Store {
+            target: None,
+            text,
+            is_yes_no: true,
+        }));
     }
 
     fn words(&self) -> &'static Words {

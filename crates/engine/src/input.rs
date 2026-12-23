@@ -16,6 +16,8 @@ pub enum Input {
     WheelUp,
     WheelDown,
     Press(Key),
+    /// A key comes up. Only Lua scripts ask for this.
+    Release(Key),
     /// Control is held down, which skips text and waits.
     Skip(bool),
 }

@@ -21,6 +21,8 @@ pub enum Error {
     TooLarge(&'static str),
     /// A saved position that is not in this script.
     BadPosition,
+    /// A message from a Lua script.
+    Lua(String),
 }
 
 impl fmt::Display for Error {
@@ -33,6 +35,7 @@ impl fmt::Display for Error {
             Self::BadArrayAccess(n) => write!(f, "bad access to array ?{n}"),
             Self::TooLarge(what) => write!(f, "{what} is too large"),
             Self::BadPosition => f.write_str("the saved position is not in this script"),
+            Self::Lua(message) => write!(f, "Lua: {message}"),
         }
     }
 }

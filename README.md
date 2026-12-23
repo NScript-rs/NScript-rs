@@ -6,8 +6,8 @@ with each variant handled as a profile over one shared core.
 
 **Status:** early. Nine real games start and play through their first scenes, with
 pictures, text, choices, effects, movies, sound commands, saves and the right-click menu. No
-game has been played to its end yet. Lua scripts, movies other than MPEG-1 and typing text
-into a game do not work yet.
+game has been played to its end yet. Movies other than MPEG-1 and typing text into a game do
+not work yet.
 
 ## Layout
 
@@ -17,6 +17,7 @@ into a game do not work yet.
 | `crates/script` | Startup settings, labels, tokens, arguments and the command table. |
 | `crates/vm` | Interpreter: variables, control flow and calculation. Everything else goes to the host as events. |
 | `crates/engine` | Runs a game without a window: images, text, effects, waits, buttons and choices. |
+| `crates/lua` | The Lua interpreter of NScripter 3, in a thread of its own. |
 | `crates/render` | Software compositor: sprites, layers, blending and transitions. |
 | `crates/gpu` | The same drawing on a graphics card with wgpu, and window output. |
 | `crates/text` | Fonts, line breaking, ruby and the waits inside text. |
@@ -35,7 +36,8 @@ cargo run --release -p nscript-player -- <game folder>
 
 Click, Enter or Space goes on, holding Ctrl skips, a right click or Escape opens the menu, A
 turns the pages by itself, and F11 changes to full screen. On Linux,
-building needs the ALSA headers (`libasound2-dev` on Debian and Ubuntu).
+building needs the ALSA headers (`libasound2-dev` on Debian and Ubuntu). Lua is built from its
+C source, so a C compiler is needed as well.
 
 The window uses the graphics card if there is one. `--no-gpu` turns that off.
 
@@ -45,6 +47,12 @@ Games without a `default.ttf` in their folder use a Japanese or Chinese font of 
 Saves have the format of the original engines, so NScripter 3 and ONScripter can load them and
 their saves can be loaded here. They go to the game folder unless `--saves <folder>` says
 otherwise.
+
+## Lua
+
+Games can bring a `system.lua`, as with `nslua.dll` of NScripter 3. It can use the `NS…`
+functions of NScripter and the plain parts of Lua 5.1. A game's Lua cannot start programs or
+load DLLs and compiled Lua, and it reads and writes files only through the engine.
 
 ## Working on it
 

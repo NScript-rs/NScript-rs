@@ -10,6 +10,7 @@
 
 use std::collections::BTreeMap;
 
+use nscript_lua::Value;
 use nscript_render::{Affine, BlendMode, Negative, Rect, Sprite, Surface, Window};
 use nscript_saves::{
     Bar, Format, Frame, Limits, Number, Portrait, Slot, SpriteEx, read_globals, write_globals,
@@ -24,6 +25,7 @@ use crate::{
     effect::Effect,
     engine::{Wait, area_of},
     images,
+    lua::Purpose,
     sounds::{Sounds, Track},
     text::{hex, rgb_of},
 };
@@ -151,6 +153,7 @@ impl Engine {
                 self.load_globals()?;
                 self.load_logs();
                 self.load_read_log();
+                self.plan_lua("reset", Purpose::Reset, Vec::new());
             }
 
             "getscreenshot" => {
@@ -182,6 +185,14 @@ impl Engine {
         }
     }
 
+    /// Like [`Engine::remember_page`], but for any line.
+    pub(crate) fn remember_line(&mut self) {
+        if self.saving.enabled && self.text_calls.is_empty() {
+            self.remember();
+            self.saving.page_is_new = false;
+        }
+    }
+
     /// Text is about to appear.
     pub(crate) fn begin_page(&mut self) {
         if !self.saving.manual && (self.tag_routine.is_none() || self.saving.enabled) {
@@ -208,6 +219,7 @@ impl Engine {
 
     fn remember(&mut self) {
         self.saving.point = Some(Box::new(self.capture()));
+        self.plan_lua("savepoint", Purpose::SavePoint, Vec::new());
     }
 
     fn format(&self) -> Format {
@@ -274,6 +286,7 @@ impl Engine {
         };
         let data = slot.write(self.format(), title);
         let name = self.slot_name(number);
+        self.plan_lua("save", Purpose::Save, vec![Value::Number(number.into())]);
         self.save_globals();
         self.write_file(&name, &data)
     }
@@ -294,6 +307,8 @@ impl Engine {
             }
         };
         self.apply(slot, format)?;
+        self.lua.forget_interrupted();
+        self.plan_lua("load", Purpose::Load, vec![Value::Number(number.into())]);
         if let Some(label) = self.saving.load_routine.clone() {
             self.vm.gosub(&label)?;
         }

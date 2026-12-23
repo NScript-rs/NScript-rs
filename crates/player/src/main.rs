@@ -19,6 +19,7 @@ use std::{
 
 use nscript_audio::SoundBank;
 use nscript_engine::{Engine, Folder, Input, Key, Request, Waiting};
+use nscript_script::ArgValue;
 use nscript_text::Font;
 use winit::{
     application::ApplicationHandler,
@@ -144,6 +145,10 @@ impl Player {
 
     fn update(&mut self) {
         let now = self.start.elapsed().as_millis() as u64;
+        let finished = self.sound.as_mut().map(SoundPlayer::take_finished_channels);
+        for channel in finished.unwrap_or_default() {
+            self.engine.sound_ended(channel);
+        }
         for _ in 0..MAX_ERRORS {
             match self.engine.update(now) {
                 Ok(()) => break,
@@ -164,12 +169,23 @@ impl Player {
                 }
                 Ok(())
             }
-            Request::Sound { command, args } => match &mut self.sound {
-                Some(sound) => {
-                    sound.command(command, &args, &mut |name| self.engine.read_file(name))
+            Request::Sound { command, args } => {
+                let result = match &mut self.sound {
+                    Some(sound) => {
+                        sound.command(command, &args, &mut |name| self.engine.read_file(name))
+                    }
+                    None => Ok(()),
+                };
+                // Otherwise a script could wait for ever for the end of a sound.
+                if let (true, true, Some(ArgValue::Int(channel))) = (
+                    self.sound.is_none() || result.is_err(),
+                    command.starts_with("dwave"),
+                    args.first(),
+                ) {
+                    self.engine.sound_ended(channel.value);
                 }
-                None => Ok(()),
-            },
+                result
+            }
             Request::ButtonSound { channel, file } => match &mut self.sound {
                 Some(sound) => {
                     sound.play_channel(channel, &file, &mut |name| self.engine.read_file(name))
@@ -219,16 +235,13 @@ impl Player {
             WindowKey::Named(NamedKey::Alt) => self.alt_held = pressed,
             _ => {}
         }
-        if !pressed {
-            return;
-        }
         let is_fullscreen_key = match key {
             WindowKey::Named(NamedKey::F11) => true,
             WindowKey::Named(NamedKey::Enter) => self.alt_held,
             _ => false,
         };
         if is_fullscreen_key {
-            if !repeat {
+            if pressed && !repeat {
                 self.set_fullscreen(!self.fullscreen);
             }
             return;
@@ -268,7 +281,10 @@ impl Player {
             },
             _ => return,
         };
-        self.input(Input::Press(key));
+        self.input(match pressed {
+            true => Input::Press(key),
+            false => Input::Release(key),
+        });
     }
 }
 
@@ -284,7 +300,11 @@ impl ApplicationHandler for Player {
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
         match event {
-            WindowEvent::CloseRequested => event_loop.exit(),
+            WindowEvent::CloseRequested => {
+                if self.engine.close() {
+                    event_loop.exit();
+                }
+            }
             WindowEvent::RedrawRequested => {
                 if let Err(e) = self.draw() {
                     eprintln!("cannot draw: {e}");

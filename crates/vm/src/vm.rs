@@ -5,7 +5,10 @@
 //! Ported from ScriptParser_command.cpp and ONScripter.cpp in ogapee's ONScripter, Copyright
 //! (c) 2001-2020 Ogapee.
 
-use std::{collections::HashMap, sync::Arc};
+use std::{
+    collections::{BTreeSet, HashMap},
+    sync::Arc,
+};
 
 use nscript_script::{
     ArgValue, Dialect, Header, IntArg, Labels, Language, Reader, Shape, Source, TextMode, Token,
@@ -36,14 +39,20 @@ pub enum Event {
         name: &'static str,
         args: Vec<ArgValue>,
     },
-    /// A command that this engine does not know, one written in Lua, or one whose arguments
-    /// have not been established. Its arguments were skipped.
+    /// A command that this engine does not know, or one whose arguments have not been
+    /// established. Its arguments were skipped.
     Unsupported(Vec<u8>),
+    /// A command written in Lua, after `luasub`. The script goes on behind its arguments, which
+    /// are given as written, because only the Lua function knows how to read them.
+    Lua { name: Vec<u8>, args: Vec<u8> },
     /// Text to display. Variables are expanded and other inline codes are not.
+    ///
+    /// After `luacall text0` the text is as written.
     Text { text: Vec<u8>, mode: TextMode },
     /// The end of a line that had text on it.
     Newline,
-    /// The inside of a `[tag]` before text, after `pretextgosub`. The host calls that label.
+    /// The start of a line of text, after `pretextgosub` or `luacall tag`, with the inside of its
+    /// `[tag]`. It is empty if the line has none. The host calls that label or function.
     Pretext(Vec<u8>),
     /// The call that [`Vm::run_subroutine`] waits for is over.
     Returned,
@@ -61,6 +70,10 @@ pub(crate) enum Frame {
         next: usize,
         /// [`Vm::after_text`] at the call.
         after_text: bool,
+        /// [`Vm::line_start`] at the call.
+        line_start: LineStart,
+        /// The call is about the start of a line of text. Text inside has no such calls.
+        for_tag: bool,
     },
     Loop {
         /// Start of the loop body.
@@ -69,6 +82,16 @@ pub(crate) enum Frame {
         to: i32,
         step: i32,
     },
+}
+
+/// What the host knows of the present line of text, for [`Event::Pretext`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum LineStart {
+    Unknown,
+    /// It got the event. This lasts until there is text, also over the end of a line.
+    Told,
+    /// There was text on the line.
+    Passed,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -94,6 +117,8 @@ pub struct Vm {
     memory: Memory,
     random: Random,
     user_commands: HashMap<Vec<u8>, UserCommand>,
+    /// What `luacall` named.
+    lua_calls: BTreeSet<Vec<u8>>,
     pub(crate) frames: Vec<Frame>,
     pub(crate) pos: usize,
     /// Start of the last token.
@@ -104,8 +129,13 @@ pub struct Vm {
     pub(crate) leaving_loop: bool,
     /// The last token was text, so a line end belongs to the text.
     pub(crate) after_text: bool,
+    pub(crate) line_start: LineStart,
+    /// The last event was [`Event::Pretext`].
+    at_tag: bool,
     pub(crate) defining: bool,
     pub(crate) ended: bool,
+    /// The text is not the script but what [`Vm::run_source`] got.
+    is_outside: bool,
 }
 
 impl Vm {
@@ -121,14 +151,18 @@ impl Vm {
             memory: Memory::default(),
             random: Random::new(seed),
             user_commands: HashMap::new(),
+            lua_calls: BTreeSet::new(),
             frames: Vec::new(),
             pos: 0,
             start: 0,
             last_tilde: None,
             leaving_loop: false,
             after_text: false,
+            line_start: LineStart::Unknown,
+            at_tag: false,
             defining: true,
             ended: false,
+            is_outside: false,
         };
         vm.goto(b"define")?;
         Ok(vm)
@@ -186,15 +220,21 @@ impl Vm {
         self.memory.log_label(name);
         self.pos = target.start;
         self.after_text = false;
+        self.line_start = LineStart::Unknown;
         self.ended = false;
         Ok(())
     }
 
     /// Calls a label. Its `return` goes back to the current position.
     pub fn gosub(&mut self, label: &[u8]) -> Result<()> {
-        let (next, after_text) = (self.pos, self.after_text);
+        let frame = Frame::Call {
+            next: self.pos,
+            after_text: self.after_text,
+            line_start: self.line_start,
+            for_tag: self.at_tag,
+        };
         self.goto(label)?;
-        self.push(Frame::Call { next, after_text })
+        self.push(frame)
     }
 
     /// Evaluates the number expression that `source` starts with, for expressions inside
@@ -211,6 +251,63 @@ impl Vm {
         let mut reader = Reader::new(source, self.dialect, 0);
         let value = reader.read_str(&self.memory)?.value;
         Ok((value, end_of_argument(source, &reader)))
+    }
+
+    /// Reads the variable that `source` starts with, like [`Vm::evaluate_int`].
+    pub fn evaluate_var(&self, source: &[u8]) -> Result<(Option<VarRef>, usize)> {
+        let mut reader = Reader::new(source, self.dialect, 0);
+        let var = reader.read_var(&self.memory)?;
+        Ok((var, end_of_argument(source, &reader)))
+    }
+
+    /// Reads the bare word or label that `source` starts with, like [`Vm::evaluate_int`].
+    pub fn evaluate_name(&self, source: &[u8]) -> Result<(Vec<u8>, usize)> {
+        let mut reader = Reader::new(source, self.dialect, 0);
+        let name = reader.read_name(&self.memory)?;
+        Ok((name, end_of_argument(source, &reader)))
+    }
+
+    /// Whether `luacall` named this, so that a Lua function takes the place of what the engine
+    /// does.
+    pub fn calls_lua(&self, name: &str) -> bool {
+        self.lua_calls.contains(name.as_bytes())
+    }
+
+    /// `return`, from outside the script.
+    pub fn leave_subroutine(&mut self) -> Result<()> {
+        self.return_from_call(&mut Reader::new(b"", self.dialect, 0))
+    }
+
+    /// Runs commands that are not in the script, from `pos` in `source` up to the next event.
+    /// `pos` moves behind what was carried out. The end is [`Event::Returned`].
+    ///
+    /// The script itself stays where it is, so commands that jump are errors, except for
+    /// `game`, `reset` and `end`.
+    pub fn run_source(&mut self, source: &Arc<[u8]>, pos: &mut usize) -> Result<Event> {
+        let place = (self.pos, self.start, self.after_text, self.ended);
+        let script = std::mem::replace(&mut self.text, Arc::clone(source));
+        self.pos = *pos;
+        (self.after_text, self.ended) = (false, false);
+        self.is_outside = true;
+        let result = self.run();
+        self.is_outside = false;
+        self.text = script;
+        let jumped = matches!(
+            result,
+            Ok(Event::Command {
+                name: "game" | "reset",
+                ..
+            })
+        );
+        if jumped {
+            *pos = source.len();
+            return result;
+        }
+        *pos = self.pos;
+        let ends = self.ended;
+        (self.pos, self.start, self.after_text, self.ended) = place;
+        self.ended |= ends;
+        result
     }
 
     /// Runs up to the next thing that the host must do.
@@ -238,7 +335,12 @@ impl Vm {
             self.start = reader.start();
             self.pos = reader.pos();
             let after_text = std::mem::replace(&mut self.after_text, false);
+            self.at_tag = false;
+            if token == Token::Newline && self.line_start == LineStart::Passed {
+                self.line_start = LineStart::Unknown;
+            }
             match token {
+                Token::End if self.is_outside => return Ok(Event::Returned),
                 Token::End => self.ended = true,
                 Token::Newline if after_text => return Ok(Event::Newline),
                 Token::Newline | Token::Colon | Token::Comment(_) | Token::Unknown(_) => {}
@@ -261,16 +363,34 @@ impl Vm {
                     }
                 }
                 Token::Pretext(_) | Token::Text { .. } if self.leaving_loop => {}
-                Token::Pretext(span) => return Ok(Event::Pretext(span.of(&text).to_vec())),
+                Token::Pretext(span) => {
+                    (self.line_start, self.at_tag) = (LineStart::Told, true);
+                    return Ok(Event::Pretext(span.of(&text).to_vec()));
+                }
                 Token::Text { .. } if self.defining => return Err(Error::TextInDefinitions),
+                Token::Text { .. } if self.needs_tag() => {
+                    (self.line_start, self.at_tag) = (LineStart::Told, true);
+                    self.pos = self.start;
+                    return Ok(Event::Pretext(Vec::new()));
+                }
                 Token::Text { span, mode } => {
                     self.after_text = true;
-                    let text = text::expand(&text, span, mode, self.dialect, &mut self.memory)?;
+                    self.line_start = LineStart::Passed;
+                    let text = match self.calls_lua("text0") {
+                        true => span.of(&text).to_vec(),
+                        false => text::expand(&text, span, mode, self.dialect, &mut self.memory)?,
+                    };
                     return Ok(Event::Text { text, mode });
                 }
             }
         }
         Ok(Event::Busy)
+    }
+
+    /// Whether text here is the start of a line that the host should know about first.
+    fn needs_tag(&self) -> bool {
+        let in_routine = matches!(self.frames.last(), Some(Frame::Call { for_tag: true, .. }));
+        self.dialect.pretext_token && self.line_start == LineStart::Unknown && !in_routine
     }
 
     fn command(&mut self, name: &[u8], builtin: bool, reader: &mut Reader<'_>) -> Result<Flow> {
@@ -281,10 +401,17 @@ impl Vm {
         if !builtin {
             match self.user_commands.get(name) {
                 Some(UserCommand::Label) => {
+                    self.forbid_outside("defsub")?;
                     self.gosub(name)?;
                     return Ok(Flow::Next);
                 }
-                Some(UserCommand::Lua) => return Ok(self.unsupported(name, reader)),
+                Some(UserCommand::Lua) => {
+                    let start = reader.pos();
+                    self.skip_command(reader.clone());
+                    let args = self.text.get(start..self.pos).unwrap_or_default().to_vec();
+                    let name = name.to_vec();
+                    return Ok(Flow::Yield(Event::Lua { name, args }));
+                }
                 None => {}
             }
         }
@@ -338,6 +465,15 @@ impl Vm {
     /// Runs a command that changes the position or defines a command. Returns false if `name`
     /// is not one.
     fn control(&mut self, name: &[u8], reader: &mut Reader<'_>) -> Result<bool> {
+        #[rustfmt::skip]
+        let jumps = matches!(
+            name,
+            b"goto" | b"gosub" | b"return" | b"getparam" | b"getparam2" | b"for" | b"next" | b"break" | b"skip"
+                | b"tablegoto" | b"tablegoto1" | b"jumpf" | b"jumpb"
+        );
+        if jumps {
+            self.forbid_outside("goto")?;
+        }
         match name {
             b"goto" => {
                 let label = self.label(reader)?;
@@ -410,9 +546,22 @@ impl Vm {
                 self.user_commands.entry(name).or_insert(kind);
                 self.pos = reader.pos();
             }
+            b"luacall" => {
+                let name = reader.read_name(&self.memory)?;
+                self.dialect.pretext_token |= name == b"tag";
+                self.lua_calls.insert(name);
+                self.pos = reader.pos();
+            }
             _ => return Ok(false),
         }
         Ok(true)
+    }
+
+    fn forbid_outside(&self, what: &'static str) -> Result<()> {
+        match self.is_outside {
+            true => Err(Error::Misplaced(what)),
+            false => Ok(()),
+        }
     }
 
     /// Reads a jump target.
@@ -433,7 +582,13 @@ impl Vm {
     }
 
     fn return_from_call(&mut self, reader: &mut Reader<'_>) -> Result<()> {
-        let Some(&Frame::Call { next, after_text }) = self.frames.last() else {
+        let Some(&Frame::Call {
+            next,
+            after_text,
+            line_start,
+            ..
+        }) = self.frames.last()
+        else {
             return Err(Error::Misplaced("return"));
         };
         if reader.peek(b"*") || reader.peek(b"$") {
@@ -441,7 +596,7 @@ impl Vm {
             self.goto(&label)?;
         } else {
             self.pos = next;
-            self.after_text = after_text;
+            (self.after_text, self.line_start) = (after_text, line_start);
         }
         self.frames.pop();
         Ok(())
@@ -452,7 +607,13 @@ impl Vm {
     /// If the call has fewer arguments, the variables left over keep their values, or are
     /// cleared if `clear` is set. Further arguments stay for the next `getparam`.
     fn get_params(&mut self, reader: &mut Reader<'_>, clear: bool) -> Result<()> {
-        let Some(&Frame::Call { next, after_text }) = self.frames.last() else {
+        let Some(&Frame::Call {
+            next,
+            after_text,
+            line_start,
+            for_tag,
+        }) = self.frames.last()
+        else {
             return Err(Error::Misplaced("getparam"));
         };
         let text = Arc::clone(&self.text);
@@ -491,6 +652,8 @@ impl Vm {
         self.push(Frame::Call {
             next: caller.pos(),
             after_text,
+            line_start,
+            for_tag,
         })
     }
 
@@ -556,6 +719,7 @@ impl Vm {
         self.defining = true;
         self.frames.clear();
         self.user_commands.clear();
+        self.lua_calls.clear();
         self.leaving_loop = false;
         self.last_tilde = None;
         self.memory.forget();

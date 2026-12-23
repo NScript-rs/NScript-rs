@@ -44,6 +44,16 @@ impl SoundPlayer {
         }
     }
 
+    /// `dwave` channels whose sound has come to its end since the last call.
+    pub fn take_finished_channels(&mut self) -> Vec<i32> {
+        let finished = self.lock().take_finished();
+        let channels = finished.into_iter().filter_map(|f| match f.slot {
+            Slot::Channel(channel) => Some(channel.into()),
+            _ => None,
+        });
+        channels.collect()
+    }
+
     /// Carries out a sound command. The error is a sound that cannot be played, which does not
     /// stop the game.
     pub fn command(

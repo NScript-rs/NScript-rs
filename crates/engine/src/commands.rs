@@ -15,6 +15,7 @@ use crate::{
     effect::{Effect, Running},
     engine::{ChoiceKind, Choices, TextWait, Wait, area_of},
     game::codec,
+    lua::Purpose,
     saving::{background_name, negative},
     sounds::Sounds,
     text::{hex, still},
@@ -384,6 +385,8 @@ impl Engine {
     pub(crate) fn reset(&mut self) {
         self.clear_state();
         self.redraw_all();
+        self.lua.forget_interrupted();
+        self.plan_lua("reset", Purpose::Reset, Vec::new());
     }
 
     /// Puts everything that is not a setting back to its start, but does not show it yet.
