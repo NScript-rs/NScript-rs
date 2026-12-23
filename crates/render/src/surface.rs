@@ -1,0 +1,154 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+use crate::Rect;
+
+/// The largest width or height accepted, to bound memory use on hostile input.
+pub(crate) const MAX_SIDE: u32 = 16_384;
+
+/// An opaque pixel.
+pub const fn rgb(r: u8, g: u8, b: u8) -> u32 {
+    0xff00_0000 | (r as u32) << 16 | (g as u32) << 8 | b as u32
+}
+
+/// An image in memory. Pixels are `0xAARRGGBB`, not premultiplied, in rows from the top.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Surface {
+    width: u32,
+    height: u32,
+    pixels: Vec<u32>,
+}
+
+impl Surface {
+    /// # Panics
+    /// If a side is longer than 16,384 pixels. Check sizes that come from game data first.
+    pub fn new(width: u32, height: u32, fill: u32) -> Self {
+        assert!(width <= MAX_SIDE && height <= MAX_SIDE, "surface too large");
+        Self {
+            width,
+            height,
+            pixels: vec![fill; width as usize * height as usize],
+        }
+    }
+
+    /// `None` if the pixel count does not match or a side is too long.
+    pub fn from_pixels(width: u32, height: u32, pixels: Vec<u32>) -> Option<Self> {
+        let fits = width <= MAX_SIDE
+            && height <= MAX_SIDE
+            && pixels.len() == width as usize * height as usize;
+        fits.then_some(Self {
+            width,
+            height,
+            pixels,
+        })
+    }
+
+    pub fn width(&self) -> u32 {
+        self.width
+    }
+
+    pub fn height(&self) -> u32 {
+        self.height
+    }
+
+    /// The whole surface.
+    pub fn rect(&self) -> Rect {
+        Rect::new(0, 0, self.width as i32, self.height as i32)
+    }
+
+    pub fn pixels(&self) -> &[u32] {
+        &self.pixels
+    }
+
+    pub fn pixels_mut(&mut self) -> &mut [u32] {
+        &mut self.pixels
+    }
+
+    /// # Panics
+    /// If the position is outside the surface.
+    pub fn pixel(&self, x: u32, y: u32) -> u32 {
+        assert!(x < self.width);
+        self.pixels[self.offset(x as i32, y as i32)]
+    }
+
+    /// Row `y` from `x`, `len` pixels long. The span must lie inside the surface.
+    pub(crate) fn span(&self, x: i32, y: i32, len: i32) -> &[u32] {
+        let start = self.offset(x, y);
+        &self.pixels[start..start + len as usize]
+    }
+
+    pub(crate) fn span_mut(&mut self, x: i32, y: i32, len: i32) -> &mut [u32] {
+        let start = self.offset(x, y);
+        &mut self.pixels[start..start + len as usize]
+    }
+
+    fn offset(&self, x: i32, y: i32) -> usize {
+        y as usize * self.width as usize + x as usize
+    }
+
+    /// Fills the part of `area` that is on the surface.
+    pub fn fill(&mut self, area: Rect, color: u32) {
+        if let Some(r) = area.intersect(self.rect()) {
+            for y in r.y..r.y + r.h {
+                self.span_mut(r.x, y, r.w).fill(color);
+            }
+        }
+    }
+
+    /// Copies `area` of `src`, alpha included, to `(x, y)`. Both sides are clipped, and
+    /// nothing outside `clip` changes.
+    pub fn copy_from(&mut self, src: &Surface, area: Rect, x: i32, y: i32, clip: Rect) {
+        let Some(from) = area.intersect(src.rect()) else {
+            return;
+        };
+        let x = x.saturating_add(from.x - area.x);
+        let y = y.saturating_add(from.y - area.y);
+        let to = Rect::new(x, y, from.w, from.h)
+            .intersect(clip)
+            .and_then(|r| r.intersect(self.rect()));
+        if let Some(to) = to {
+            for row in 0..to.h {
+                let line = src.span(from.x + to.x - x, from.y + to.y - y + row, to.w);
+                self.span_mut(to.x, to.y + row, to.w).copy_from_slice(line);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn numbered(width: u32, height: u32) -> Surface {
+        Surface::from_pixels(width, height, (0..width * height).collect()).unwrap()
+    }
+
+    #[test]
+    fn copy_clips_every_side() {
+        let src = numbered(4, 4);
+        for x in -6..6 {
+            for y in -6..6 {
+                let mut dst = Surface::new(5, 5, 99);
+                let clip = Rect::new(1, 1, 3, 9);
+                let area = Rect::new(1, 0, 9, 3);
+                dst.copy_from(&src, area, x, y, clip);
+                for dy in 0..5 {
+                    for dx in 0..5 {
+                        let (sx, sy) = (dx - x + 1, dy - y);
+                        let inside = (1..4).contains(&dx)
+                            && dy >= 1
+                            && (1..4).contains(&sx)
+                            && (0..3).contains(&sy);
+                        let want = if inside { (sy * 4 + sx) as u32 } else { 99 };
+                        assert_eq!(dst.pixel(dx as u32, dy as u32), want);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn size_checks() {
+        assert!(Surface::from_pixels(2, 2, vec![0; 3]).is_none());
+        assert!(Surface::from_pixels(MAX_SIDE + 1, 0, vec![]).is_none());
+    }
+}
