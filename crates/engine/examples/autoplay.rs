@@ -44,7 +44,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     } else {
         Encoding::ShiftJis
     };
-    let vm = Vm::new(script.bytes, Dialect::onscripter(encoding), 1)?;
+    let dialect = Dialect::detect(&script.bytes, encoding);
+    let vm = Vm::new(script.bytes, dialect, 1)?;
     let files = GameFiles::open(dir, &ArchiveSetOptions::default())?;
     let mut engine = Engine::new(vm, Box::new(files));
 

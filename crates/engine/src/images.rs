@@ -40,11 +40,15 @@ pub(crate) fn load_sprite(
         halve(&mut image.surface);
         mask.iter_mut().for_each(halve);
     }
-    // ogapee's engine always uses the alpha channel of an image in UTF-8 games.
-    let transparency = match vm.dialect().encoding {
-        Encoding::Utf8 if image.has_alpha => &Transparency::Alpha,
-        _ => &tag.transparency,
-    };
+    let mut transparency = &tag.transparency;
+    if vm.dialect().is_ponscripter() {
+        // An alpha channel that makes nothing transparent does not count, so `:a` then looks
+        // for a mask in the right half.
+        image.has_alpha &= image.surface.pixels().iter().any(|&p| p >> 24 != 0xff);
+    } else if image.has_alpha && vm.dialect().encoding == Encoding::Utf8 {
+        // ogapee's engine always uses the alpha channel of an image in UTF-8 games.
+        transparency = &Transparency::Alpha;
+    }
     Sprite::new(image, transparency, mask.as_ref(), tag.animation, now)
 }
 

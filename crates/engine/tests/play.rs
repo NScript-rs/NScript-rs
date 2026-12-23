@@ -230,3 +230,20 @@ fn reset_starts_again() {
         (Waiting::Click, 0)
     );
 }
+
+#[test]
+fn ponscripter_ranges() {
+    let sprites: String = (1..=4)
+        .map(|n| format!("lsp {n},\":/3,0,3;>30,9,#000001#000002#000003\",{n}0,0\n"))
+        .collect();
+    let body = format!(
+        "*start\n{sprites}cell 1,3,2\nvsp 4,3,0\nspbtn 1,3,7\nmsp 4,-55\nbtnwait2 %0\n\
+         csp 1,3\ngetspmode %1,1\nvsp 4,1\nclick"
+    );
+    let mut game = Game::new("", &body);
+    game.click_at(20, 5);
+    assert_eq!(
+        (game.int(0), game.int(1), game.engine.waiting()),
+        (8, 0, Waiting::Click)
+    );
+}

@@ -91,6 +91,23 @@ impl Memory {
         }
     }
 
+    /// Number of elements from `target` to the end of the last dimension, or 1 for a variable.
+    pub(crate) fn elements_from(&self, target: &VarRef) -> i32 {
+        let VarRef::Array { n, indexes } = target else {
+            return 1;
+        };
+        let dims = self.arrays.get(n).map_or(&[][..], |a| &a.dims);
+        let Some((&length, outer)) = dims.split_last() else {
+            // Writing to it then reports the error.
+            return 1;
+        };
+        let first = indexes.get(outer.len()).copied().unwrap_or(0);
+        i32::try_from(length)
+            .unwrap_or(i32::MAX)
+            .saturating_sub(first)
+            .max(1)
+    }
+
     pub fn set_limits(&mut self, n: i32, low: i32, high: i32) {
         self.numbers.entry(n).or_default().limits = Some((low, high));
     }

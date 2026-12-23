@@ -140,25 +140,37 @@ impl Engine {
                 self.load_extended_sprite(name, a);
             }
             "csp" => {
-                let gone = a.int(0);
-                let is_gone = |n: u32| gone == -1 || n as i32 == gone;
+                let (first, last, _) = a.range(1);
+                let is_gone = |n: u32| first == -1 || (first..=last).contains(&(n as i32));
                 self.scene.sprites.retain(|&n, _| !is_gone(n));
                 self.buttons.remove_sprite(is_gone);
             }
             "csp2" => {
-                let gone = a.int(0);
-                self.scene
-                    .extended_sprites
-                    .retain(|&n, _| gone != -1 && n as i32 != gone);
+                let (first, last, _) = a.range(1);
+                let is_gone = |n: u32| first == -1 || (first..=last).contains(&(n as i32));
+                self.scene.extended_sprites.retain(|&n, _| !is_gone(n));
             }
             "vsp" | "vsp2" => {
-                if let Some(sprite) = self.sprite_mut(name == "vsp2", a.int(0)) {
-                    sprite.visible = a.int(1) == 1;
+                let (first, last, rest) = a.range(2);
+                for (_, sprite) in self.sprites_mut(name == "vsp2", first, last) {
+                    sprite.visible = rest.int(0) == 1;
                 }
             }
             "msp" | "msp2" | "amsp" | "amsp2" => self.move_sprite(name, a),
+            // Ponscripter's form gives one sprite of a range one cell and the others another.
+            "cell" if a.len() > 2 => {
+                let (first, last, rest) = a.range(2);
+                let (chosen, others) = (rest.find_int(1).unwrap_or(1), rest.int(2));
+                for (number, sprite) in self.sprites_mut(false, first, last) {
+                    sprite.set_cell(if number == rest.int(0) {
+                        chosen
+                    } else {
+                        others
+                    });
+                }
+            }
             "cell" => {
-                if let Some(sprite) = self.sprite_mut(false, a.int(0)) {
+                for (_, sprite) in self.sprites_mut(false, a.int(0), a.int(0)) {
                     sprite.set_cell(a.int(1));
                 }
             }
@@ -255,8 +267,18 @@ impl Engine {
                 }
             }
             "btn" => self.add_image_button(a),
-            "spbtn" | "cellcheckspbtn" | "exbtn" | "cellcheckexbtn" => {
-                self.add_sprite_button(name, a);
+            "spbtn" | "cellcheckspbtn" => {
+                let (first, last, rest) = a.range(2);
+                let present = self
+                    .sprites_mut(false, first, last)
+                    .map(|(number, _)| number);
+                for sprite in present.collect::<Vec<_>>() {
+                    let number = rest.int(0).saturating_add(sprite - first);
+                    self.add_sprite_button(name, sprite, number, None);
+                }
+            }
+            "exbtn" | "cellcheckexbtn" => {
+                self.add_sprite_button(name, a.int(0), a.int(1), Some(a.bytes(2)));
             }
             "exbtn_d" | "bdef" => self.buttons.on_leave = Some(a.bytes(0).to_vec()),
             "btntime" | "btntime2" | "btime" => self.button_time = Some(a.int(0)),
@@ -429,24 +451,38 @@ impl Engine {
         }
     }
 
-    fn sprite_mut(&mut self, extended: bool, number: i32) -> Option<&mut Sprite> {
+    /// The sprites numbered from `first` to `last` that exist.
+    fn sprites_mut(
+        &mut self,
+        extended: bool,
+        first: i32,
+        last: i32,
+    ) -> impl Iterator<Item = (i32, &mut Sprite)> {
         let sprites = match extended {
             true => &mut self.scene.extended_sprites,
             false => &mut self.scene.sprites,
         };
-        sprites.get_mut(&u32::try_from(number).ok()?)
+        let all = sprites
+            .iter_mut()
+            .map(|(&number, sprite)| (number as i32, sprite));
+        all.filter(move |(number, _)| (first..=last).contains(number))
     }
 
     /// `msp` moves by a distance and `amsp` to a place. The forms with a 2 also scale and turn.
     fn move_sprite(&mut self, command: &str, a: Args<'_>) {
         let (absolute, extended) = (command.starts_with('a'), command.ends_with('2'));
-        let Some(sprite) = self.sprite_mut(extended, a.int(0)) else {
+        let Some((_, sprite)) = self.sprites_mut(extended, a.int(0), a.int(0)).next() else {
             return;
         };
         let change = |old: i32, i: usize| match absolute {
             true => a.int(i),
             false => old.saturating_add(a.int(i)),
         };
+        if a.len() == 2 {
+            // Ponscripter's short form changes only the transparency.
+            sprite.opacity = change(sprite.opacity.into(), 1).clamp(0, 255) as u8;
+            return;
+        }
         sprite.x = change(sprite.x, 1);
         sprite.y = change(sprite.y, 2);
         if let Some(affine) = &mut sprite.affine {
@@ -539,8 +575,14 @@ impl Engine {
         });
     }
 
-    fn add_sprite_button(&mut self, command: &str, a: Args<'_>) {
-        let (sprite, number) = (a.int(0) as u32, a.int(1));
+    fn add_sprite_button(
+        &mut self,
+        command: &str,
+        sprite: i32,
+        number: i32,
+        control: Option<&[u8]>,
+    ) {
+        let sprite = sprite as u32;
         let Some(image) = self.scene.sprites.get(&sprite) else {
             return;
         };
@@ -548,7 +590,7 @@ impl Engine {
             return;
         }
         let area = area_of(image);
-        let on_enter = command.ends_with("exbtn").then(|| a.bytes(2).to_vec());
+        let on_enter = control.map(<[u8]>::to_vec);
         self.buttons.add(Button {
             number,
             area,

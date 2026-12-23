@@ -346,9 +346,10 @@ impl Vm {
                 let line = self.labels.line_of(self.start).saturating_add_signed(lines);
                 self.pos = self.labels.line_start(line).unwrap_or(self.text.len());
             }
-            b"tablegoto" => {
+            b"tablegoto" | b"tablegoto1" => {
                 let number = reader.read_int(&self.memory)?.value;
-                let mut n = 0;
+                // `tablegoto1` is Ponscripter's, and counts from 1.
+                let mut n = i32::from(name == b"tablegoto1");
                 while reader.has_more() {
                     let label = self.label(reader)?;
                     if n == number {

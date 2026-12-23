@@ -63,6 +63,26 @@ pub struct Dialect {
 }
 
 impl Dialect {
+    /// Whether these are Ponscripter's rules.
+    pub fn is_ponscripter(&self) -> bool {
+        self.text_end == TextEnd::Marker
+    }
+
+    /// Chooses the engine for a script. Ponscripter scripts say so in their first line, with
+    /// `-*- ponscripter -*-`. The others cannot be told apart and get ogapee's rules.
+    pub fn detect(script: &[u8], encoding: Encoding) -> Self {
+        const MARK: &[u8] = b"-*- ponscripter -*-";
+        let line = script.split(|&b| b == b'\n').next().unwrap_or_default();
+        if line
+            .windows(MARK.len())
+            .any(|w| w.eq_ignore_ascii_case(MARK))
+        {
+            Self::ponscripter(encoding)
+        } else {
+            Self::onscripter(encoding)
+        }
+    }
+
     /// ogapee's ONScripter, which follows the original NScripter 2.x closely.
     pub const fn onscripter(encoding: Encoding) -> Self {
         Self {
@@ -107,5 +127,23 @@ impl Dialect {
             bare_word_is_string: true,
             ..Self::onscripter(encoding)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn detection() {
+        let detect = |text: &[u8]| Dialect::detect(text, Encoding::Utf8);
+        let ponscripter = Dialect::ponscripter(Encoding::Utf8);
+        assert_eq!(
+            detect(b";mode800, -*- ponscripter -*-\n*define"),
+            ponscripter
+        );
+        let other = Dialect::onscripter(Encoding::Utf8);
+        assert_eq!(detect(b";mode800\n;-*- ponscripter -*-"), other);
+        assert_eq!(detect(b""), other);
     }
 }

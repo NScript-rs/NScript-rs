@@ -87,6 +87,7 @@ fn main() -> std::result::Result<ExitCode, Box<dyn Error>> {
     let mut reader = Reader::new(text, dialect, 0);
     let mut counts = BTreeMap::<&str, usize>::new();
     let mut problems = 0;
+    let mut after_arguments = false;
     loop {
         let token = reader.next_token();
         let start = reader.start();
@@ -100,9 +101,12 @@ fn main() -> std::result::Result<ExitCode, Box<dyn Error>> {
             _ => "separators",
         };
         *counts.entry(kind).or_default() += 1;
+        let leftover = std::mem::take(&mut after_arguments);
         let problem = match token {
+            Token::Text { .. } if leftover => Some("text directly after arguments".into()),
             Token::Command { name, builtin } => {
                 let name = name.of(text).to_ascii_lowercase();
+                after_arguments = !matches!(name.as_slice(), b"if" | b"notif");
                 command(&mut reader, &mut names, &name, builtin).err()
             }
             Token::Unknown(_) => Some("stray character".into()),

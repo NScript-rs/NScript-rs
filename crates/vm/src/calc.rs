@@ -66,6 +66,7 @@ pub(crate) fn run(
         b"mov9" => mov(reader, memory, 9, "mov9")?,
         b"mov10" => mov(reader, memory, 10, "mov10")?,
         b"movl" => mov(reader, memory, i32::MAX, "movl")?,
+        b"movz" => mov_and_clear(reader, memory)?,
         b"add" => add(reader, memory)?,
         b"sub" => arithmetic(reader, memory, "sub", |a, b| Some(a.wrapping_sub(b)))?,
         b"mul" => arithmetic(reader, memory, "mul", |a, b| Some(a.wrapping_mul(b)))?,
@@ -206,6 +207,19 @@ fn mov(
         }
         None => Err(Error::Misplaced(command)),
     }
+}
+
+/// Ponscripter's `movz`: like `movl`, with 0 for the elements that have no value.
+fn mov_and_clear(reader: &mut Reader<'_>, memory: &mut Memory) -> Result<()> {
+    let target = number_target(reader, memory, "movz")?;
+    for offset in 0..memory.elements_from(&target) {
+        let value = match reader.has_more() {
+            true => reader.read_int(memory)?.value,
+            false => 0,
+        };
+        memory.set_number(&target, offset, value)?;
+    }
+    Ok(())
 }
 
 fn add(reader: &mut Reader<'_>, memory: &mut Memory) -> Result<()> {
@@ -427,6 +441,21 @@ mod tests {
         let error = failure(&mut m, "movl ?0[0][3],1,2");
         assert_eq!(error, Error::BadArrayAccess(0));
         assert_eq!(failure(&mut m, "mov ?1[0],1"), Error::BadArrayAccess(1));
+    }
+
+    #[test]
+    fn movz_clears_the_rest() {
+        let mut m = Memory::default();
+        sjis(&mut m, "dim ?0[1][3]");
+        sjis(&mut m, "movl ?0[1],5,6,7,8");
+        sjis(&mut m, "movz ?0[1],1");
+        assert_eq!(
+            [0, 1, 2, 3].map(|i| m.array(0, &[1, i])),
+            [1, 0, 0, 0].map(Some)
+        );
+        sjis(&mut m, "movz ?0[0][2],9");
+        assert_eq!([1, 2, 3].map(|i| m.array(0, &[0, i])), [0, 9, 0].map(Some));
+        assert_eq!(failure(&mut m, "movz 1"), Error::Misplaced("movz"));
     }
 
     #[test]

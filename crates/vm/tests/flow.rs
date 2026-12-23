@@ -95,6 +95,7 @@ fn jumps() {
         ("mov $1,\"*b\":goto $1\n*b\nwait 2", "wait 2"),
         ("goto *none", "error: no label *none"),
         ("tablegoto 1,*a,*b\n*a\nwait 1\n*b\nwait 2", "wait 2"),
+        ("tablegoto1 1,*a,*b\n*b\nwait 1\n*a\nwait 2", "wait 2"),
         ("tablegoto 2,*a,*b:wait 3\nend\n*a\n*b\nwait 2", "wait 3"),
         (
             "skip 2\nwait 1\nwait 2\nskip 0\nwait 3\nskip 9",

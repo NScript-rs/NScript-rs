@@ -24,6 +24,17 @@ impl<'a> Args<'a> {
         self.find_int(i).unwrap_or(0)
     }
 
+    /// Ponscripter's ranges: with more than `count` arguments, the first two are the first and
+    /// last sprite. Returns them and the arguments after them. Otherwise both are the same.
+    pub fn range(self, count: usize) -> (i32, i32, Self) {
+        let (first, second) = (self.int(0), self.int(1));
+        if self.len() > count {
+            (first.min(second), first.max(second), Self(&self.0[2..]))
+        } else {
+            (first, first, Self(self.0.get(1..).unwrap_or_default()))
+        }
+    }
+
     /// A string or a bare word, or nothing.
     pub fn bytes(self, i: usize) -> &'a [u8] {
         match self.0.get(i) {
