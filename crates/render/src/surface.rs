@@ -3,7 +3,8 @@
 use crate::Rect;
 
 /// The largest width or height accepted, to bound memory use on hostile input.
-pub(crate) const MAX_SIDE: u32 = 16_384;
+/// Long enough for scrolling pictures: Umineko Saku has one of 1280x19200.
+pub(crate) const MAX_SIDE: u32 = 32_768;
 
 /// An opaque pixel.
 pub const fn rgb(r: u8, g: u8, b: u8) -> u32 {
