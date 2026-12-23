@@ -37,7 +37,9 @@ fn scale(p: u32, weight: u32) -> (u32, u32) {
 /// `alpha * opacity / 255`, rounded down.
 #[inline]
 fn weight(alpha: u32, opacity: u32) -> u32 {
-    alpha * opacity / 255
+    // The quotient is right for any product of two bytes.
+    let n = alpha * opacity;
+    (n + 1 + (n >> 8)) >> 8
 }
 
 /// `s` over `d`, where `weight` is the part of `s` and at most 255.
@@ -50,6 +52,7 @@ pub(crate) fn mix(d: u32, s: u32, weight: u32) -> u32 {
 }
 
 /// Turns every channel that overflowed into 0xff.
+#[inline]
 fn saturate(rb: u32, g: u32) -> u32 {
     let mut rb = rb;
     if rb & 0xff00_0000 != 0 {
@@ -64,12 +67,13 @@ fn saturate(rb: u32, g: u32) -> u32 {
 
 impl BlendMode {
     /// `opacity` is at most 255.
+    // Every caller has a fixed mode, so most of this disappears.
+    #[inline(always)]
     pub(crate) fn blend(self, d: u32, s: u32, opacity: u32) -> u32 {
         let alpha = s >> 24;
         let weight = weight(alpha, opacity);
         match self {
-            Self::Normal if weight == 255 => s,
-            Self::Normal if weight == 0 => d | OPAQUE,
+            // Exact for 0 and 255 too. Without branches the compiler does several pixels at once.
             Self::Normal => mix(d, s, weight),
             Self::Add => {
                 let (rb, g) = scale(s, weight);
@@ -90,6 +94,7 @@ impl BlendMode {
 }
 
 /// For text layers, whose colours are already multiplied by their alpha.
+#[inline]
 pub(crate) fn blend_premultiplied(d: u32, s: u32) -> u32 {
     let keep = (s >> 24 ^ 0xff) + 1;
     let rb = (((d & RB) * keep) >> 8 & RB) + (s & RB);

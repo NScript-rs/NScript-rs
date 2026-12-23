@@ -290,6 +290,13 @@ impl Sprite {
         match pixels.blend {
             SpriteBlend::Premultiplied => self.draw_place(target, place, blend_premultiplied),
             SpriteBlend::Mode(BlendMode::Normal) => {
+                if let Place::Straight { area, source } = place {
+                    target.rows_mut(*area, |y, out| {
+                        let line = self.image.span(source[0], source[1] + y - area.y, area.w);
+                        blend_row(out, line, opacity);
+                    });
+                    return;
+                }
                 let blend = |d, s| BlendMode::Normal.blend(d, s, opacity);
                 self.draw_place(target, place, blend);
             }
@@ -394,6 +401,27 @@ impl Sprite {
             }
         });
     }
+}
+
+/// Draws a row. Most of a picture is solid or empty, so eight pixels are looked at together.
+fn blend_row(out: &mut [u32], line: &[u32], opacity: u32) {
+    let (out, out_rest) = out.as_chunks_mut::<8>();
+    let (line, line_rest) = line.as_chunks::<8>();
+    let mix = |out: &mut [u32], line: &[u32]| {
+        for (d, &s) in out.iter_mut().zip(line) {
+            *d = BlendMode::Normal.blend(*d, s, opacity);
+        }
+    };
+    for (out, line) in out.iter_mut().zip(line) {
+        if opacity == 255 && line.iter().fold(!0, |all, s| all & s) >= 0xff00_0000 {
+            *out = *line;
+        } else if line.iter().fold(0, |any, s| any | s) >= 0x0100_0000 {
+            mix(out, line);
+        } else {
+            out.iter_mut().for_each(|d| *d |= 0xff00_0000);
+        }
+    }
+    mix(out_rest, line_rest);
 }
 
 /// The `x` with `low <= a * x < high`, as the first one and the one after the last.
