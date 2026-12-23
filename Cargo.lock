@@ -1199,6 +1199,7 @@ dependencies = [
  "nscript-saves",
  "nscript-script",
  "nscript-text",
+ "nscript-video",
  "nscript-vm",
 ]
 
@@ -1232,6 +1233,7 @@ dependencies = [
  "nscript-render",
  "nscript-script",
  "nscript-text",
+ "nscript-video",
  "softbuffer",
  "winit",
 ]

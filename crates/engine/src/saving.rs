@@ -150,6 +150,7 @@ impl Engine {
             "game" => {
                 self.load_globals()?;
                 self.load_logs();
+                self.load_read_log();
             }
 
             "getscreenshot" => {
@@ -225,7 +226,7 @@ impl Engine {
     }
 
     /// The name of a file in the save folder.
-    fn save_name(&self, file: &str) -> Vec<u8> {
+    pub(crate) fn save_name(&self, file: &str) -> Vec<u8> {
         [&self.saving.folder, file.as_bytes()].concat()
     }
 
@@ -245,7 +246,7 @@ impl Engine {
         Slot::read(&data, &self.limits()).ok()?.2
     }
 
-    fn write_file(&mut self, name: &[u8], data: &[u8]) -> bool {
+    pub(crate) fn write_file(&mut self, name: &[u8], data: &[u8]) -> bool {
         let result = self.files.storage.write(name, data);
         if let Err(e) = &result {
             let name = self.decode(name);
@@ -373,6 +374,7 @@ impl Engine {
         for (name, data) in files {
             self.write_file(&name, &data);
         }
+        self.save_read_log();
     }
 
     /// The present state as a save.
@@ -448,6 +450,17 @@ impl Engine {
                     visible: visible(sprite),
                     cell: sprite.cell() as i32,
                     alpha: alpha(sprite),
+                };
+            }
+        }
+        for (number, _, is_visible) in self.layer_sprites() {
+            let saved = slot.sprites.get_mut(number as usize);
+            if let (Some(saved), Some(image)) = (saved, names.sprites.get(&number)) {
+                *saved = nscript_saves::Sprite {
+                    image: image.clone(),
+                    visible: i32::from(is_visible) | i32::from(is_ponscripter) << 1,
+                    alpha: -1,
+                    ..nscript_saves::Sprite::default()
                 };
             }
         }
@@ -605,7 +618,9 @@ impl Engine {
         }
         self.update_portraits();
         for (number, saved) in (0..).zip(slot.sprites) {
-            if let Some(mut sprite) = self.load_image_string(&saved.image) {
+            if self.load_layer_sprite(number, &saved.image, saved.visible & 1 != 0) {
+                self.saving.names.sprites.insert(number, saved.image);
+            } else if let Some(mut sprite) = self.load_image_string(&saved.image) {
                 (sprite.x, sprite.y) = (saved.x, saved.y);
                 sprite.visible = saved.visible & 1 != 0;
                 sprite.opacity = load_alpha(saved.alpha);

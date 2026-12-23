@@ -18,6 +18,7 @@ nscript-render = { path = "../render" }
 nscript-saves = { path = "../saves" }
 nscript-script = { path = "../script" }
 nscript-text = { path = "../text" }
+nscript-video = { path = "../video" }
 nscript-vm = { path = "../vm" }
 
 [dev-dependencies]

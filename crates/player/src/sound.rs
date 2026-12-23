@@ -16,6 +16,7 @@ use cpal::{
 };
 use nscript_audio::{Frame, MidiPlayer, Mixer, Playback, Slot, SoundBank, Source, decode};
 use nscript_script::ArgValue;
+use nscript_video::Movie;
 
 /// The highest `dwave` channel.
 const LAST_CHANNEL: i32 = 49;
@@ -137,6 +138,29 @@ impl SoundPlayer {
             _ => return Err(format!("{command} is not supported yet").into()),
         }
         Ok(())
+    }
+
+    /// Plays the sound of a movie, which starts now.
+    pub fn play_movie(&mut self, data: Vec<u8>, is_loop: bool) -> Result<(), Box<dyn Error>> {
+        let movie = Movie::open(data)?;
+        if let Some(source) = movie.sound(self.rate) {
+            let playback = if is_loop {
+                Playback::LOOP
+            } else {
+                Playback::ONCE
+            };
+            let mut source = source?;
+            let delay = movie.sound_delay_ms();
+            if delay < 0 {
+                source.seek(-delay as f64 / 1000.0);
+            }
+            self.lock().play(Slot::Music, source, playback);
+        }
+        Ok(())
+    }
+
+    pub fn end_movie(&mut self) {
+        self.lock().stop(Slot::Music);
     }
 
     /// Plays a sound of a button.

@@ -524,7 +524,7 @@ impl Engine {
             Step::Drawn { wait } => {
                 self.mark_text(before);
                 self.text_settings.characters += 1;
-                if !self.is_skipping() && !self.text_settings.rushed {
+                if !self.is_skipping() && !self.text_settings.rushed && !self.skips.to_page_end {
                     self.wait_for_character(wait);
                 }
                 return Ok(());
@@ -554,7 +554,7 @@ impl Engine {
             return Ok(());
         }
         let new_page = kind == TextWait::NewPage;
-        if self.is_skipping() {
+        if self.is_skipping() || self.skips.to_page_end && !new_page {
             self.end_text_click(new_page);
         } else {
             let time = self.text_settings.time_for_page();

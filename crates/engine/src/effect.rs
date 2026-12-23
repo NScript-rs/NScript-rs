@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 
-use nscript_render::{Mask, Quake, Surface, Transition, TransitionKind};
+use nscript_render::{Mask, PluginEffect, Quake, Surface, Transition, TransitionKind};
 use nscript_script::ArgValue;
 
 /// An effect as a command names it.
@@ -57,6 +57,7 @@ impl Effects {
 enum Kind {
     Transition(TransitionKind, Option<Surface>),
     Quake(Quake, i32),
+    Plugin(Box<PluginEffect>),
 }
 
 /// An effect that is on the screen.
@@ -83,7 +84,27 @@ impl Running {
         let kind = u32::try_from(number)
             .ok()
             .and_then(TransitionKind::from_number);
-        let kind = Kind::Transition(kind.unwrap_or(TransitionKind::Crossfade), mask);
+        Self::new(
+            Kind::Transition(kind.unwrap_or(TransitionKind::Crossfade), mask),
+            from,
+            to,
+            start,
+            duration,
+        )
+    }
+
+    /// A change by a plug-in, for effect 99.
+    pub fn plugin(
+        plugin: PluginEffect,
+        from: Surface,
+        to: Surface,
+        start: u64,
+        duration: u32,
+    ) -> Self {
+        Self::new(Kind::Plugin(Box::new(plugin)), from, to, start, duration)
+    }
+
+    fn new(kind: Kind, from: Surface, to: Surface, start: u64, duration: u32) -> Self {
         Self {
             kind,
             from,
@@ -117,9 +138,9 @@ impl Running {
     }
 
     /// Draws the frame for `now`. Returns whether it was the last one.
-    pub fn draw(&self, screen: &mut Surface, now: u64, random: impl FnMut() -> u32) -> bool {
+    pub fn draw(&mut self, screen: &mut Surface, now: u64, random: impl FnMut() -> u32) -> bool {
         let elapsed = u32::try_from(now.saturating_sub(self.start)).unwrap_or(u32::MAX);
-        match &self.kind {
+        match &mut self.kind {
             Kind::Transition(kind, mask) => {
                 let transition = Transition {
                     kind: *kind,
@@ -130,6 +151,9 @@ impl Running {
             }
             Kind::Quake(quake, amplitude) => {
                 quake.draw(screen, &self.to, *amplitude, elapsed, self.duration, random);
+            }
+            Kind::Plugin(plugin) => {
+                plugin.draw(screen, &self.from, &self.to, elapsed, self.duration);
             }
         }
         elapsed >= self.duration

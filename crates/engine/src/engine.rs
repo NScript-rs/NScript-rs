@@ -4,7 +4,7 @@
 
 use std::collections::BTreeSet;
 
-use nscript_render::{Rect, Scene, Sprite, Surface, Transparency, Window, rgb};
+use nscript_render::{PluginEffect, Rect, Scene, Sprite, Surface, Transparency, Window, rgb};
 use nscript_script::{ArgValue, VarRef};
 use nscript_text::{Font, TextWindow};
 use nscript_vm::{Error, Event, Result, Vm};
@@ -12,11 +12,14 @@ use nscript_vm::{Error, Event, Result, Vm};
 use crate::{
     Assets, Input, Key, MemoryStorage, Storage,
     buttons::{Buttons, Control, Look, parse_control},
+    drawing::Drawing,
     effect::{Effect, Effects, Running},
     extras::Extras,
     images,
     menu::{Menu, MenuSettings, Page},
+    movie::Playing,
     saving::Saving,
+    skip::Skips,
     sounds::Sounds,
     storage::Files,
     text,
@@ -38,6 +41,10 @@ pub enum Request {
     MoveCursor { x: i32, y: i32 },
     /// Cover the whole screen, or go back to a window.
     Fullscreen(bool),
+    /// Play the sound of a movie, in the place of music. The movie starts now.
+    MovieSound { file: Vec<u8>, is_loop: bool },
+    /// The movie is over, so its sound stops.
+    MovieEnd,
     /// The window title, in the encoding of the script.
     Title(Vec<u8>),
     /// Something went wrong that the player should know, such as a save that was not written.
@@ -59,7 +66,6 @@ pub enum Waiting {
     Ended,
 }
 
-#[derive(Clone, Debug)]
 pub(crate) enum Wait {
     Nothing,
     Effect(Box<Running>),
@@ -88,6 +94,7 @@ pub(crate) enum Wait {
         any_click: bool,
     },
     Choice,
+    Movie(Box<Playing>),
     /// A page of the menu is open.
     Menu,
     Ended,
@@ -130,6 +137,8 @@ pub struct Engine {
     pub(crate) files: Files,
     pub(crate) saving: Saving,
     pub(crate) extras: Extras,
+    pub(crate) drawing: Drawing,
+    pub(crate) skips: Skips,
     pub(crate) sounds: Sounds,
     /// `rmode`: whether a right click opens the menu.
     pub(crate) menu_enabled: bool,
@@ -191,6 +200,9 @@ pub struct Engine {
     random: u32,
 }
 
+/// Most commands and characters that one update carries out.
+const MAX_STEPS: usize = 100_000;
+
 impl Engine {
     /// `vm` must not have run yet. Saves stay in memory until [`Engine::set_storage`] says
     /// where they go.
@@ -207,6 +219,8 @@ impl Engine {
             },
             saving: Saving::default(),
             extras: Extras::default(),
+            drawing: Drawing::default(),
+            skips: Skips::default(),
             sounds: Sounds::default(),
             menu_enabled: true,
             menu_settings: MenuSettings::default(),
@@ -293,7 +307,8 @@ impl Engine {
             | Wait::Pause {
                 click_ends: false, ..
             } => Waiting::Time,
-            Wait::Pause { .. } | Wait::TextClick { .. } => Waiting::Click,
+            Wait::Movie(playing) if !playing.click_ends => Waiting::Time,
+            Wait::Pause { .. } | Wait::TextClick { .. } | Wait::Movie(_) => Waiting::Click,
             Wait::Menu if self.buttons.list.is_empty() => Waiting::Click,
             Wait::Button { .. } | Wait::Choice | Wait::Menu => Waiting::Button(
                 self.buttons
@@ -313,6 +328,7 @@ impl Engine {
             Wait::Nothing | Wait::Effect(_) => return Some(self.now),
             Wait::Pause { until, .. } | Wait::TextClick { until, .. } => *until,
             Wait::Character { until } => Some(*until),
+            Wait::Movie(playing) => return Some(playing.next),
             Wait::Button { deadline, .. } => *deadline,
             Wait::Choice | Wait::Menu => None,
         };
@@ -320,7 +336,8 @@ impl Engine {
         let sprites = sprites
             .chain(&self.scene.portraits)
             .chain(&self.scene.overlays);
-        sprites.filter_map(Sprite::next_change).chain(end).min()
+        let changes = sprites.filter_map(Sprite::next_change);
+        changes.chain(end).chain(self.next_layer_change()).min()
     }
 
     /// Runs the game up to `now`, in milliseconds from any starting point. The time must not
@@ -340,7 +357,7 @@ impl Engine {
     }
 
     fn run(&mut self) -> Result<()> {
-        loop {
+        for _ in 0..MAX_STEPS {
             self.advance_wait();
             if !matches!(self.wait, Wait::Nothing) {
                 return Ok(());
@@ -368,6 +385,7 @@ impl Engine {
             }
             self.handle(event)?;
         }
+        Ok(())
     }
 
     fn handle(&mut self, event: Event) -> Result<()> {
@@ -396,7 +414,8 @@ impl Engine {
                 self.show_window(true);
                 self.postponed = Some(event);
             }
-            Event::Text { text, mode } => {
+            Event::Text { mut text, mode } => {
+                self.note_text(&mut text);
                 self.feed_text(text, mode);
             }
             Event::Newline => self.text.end_line(),
@@ -434,7 +453,8 @@ impl Engine {
 
     /// Ends the present wait if its time has come.
     fn advance_wait(&mut self) {
-        match &self.wait {
+        self.advance_movie();
+        match &mut self.wait {
             Wait::Effect(running) => {
                 let random = &mut self.random;
                 let last = running.draw(&mut self.screen, self.now, || {
@@ -457,10 +477,11 @@ impl Engine {
                 self.wait = Wait::Nothing;
             }
             Wait::Character { until } if *until <= self.now => self.wait = Wait::Nothing,
-            &Wait::TextClick {
+            Wait::TextClick {
                 new_page,
                 until: Some(until),
-            } if until <= self.now => {
+            } if *until <= self.now => {
+                let new_page = *new_page;
                 self.wait = Wait::Nothing;
                 self.end_text_click(new_page);
             }
@@ -478,7 +499,7 @@ impl Engine {
 
     fn advance_animations(&mut self) {
         // As in ONScripter, nothing moves while an effect runs.
-        if matches!(self.wait, Wait::Effect(_)) {
+        if matches!(self.wait, Wait::Effect(_) | Wait::Movie(_)) {
             return;
         }
         let now = self.now;
@@ -490,8 +511,12 @@ impl Engine {
         let changed: Vec<_> = sprites
             .filter_map(|s| s.advance(now).then(|| area_of(s)))
             .collect();
-        for area in changed {
-            self.redraw(area);
+        if self.advance_layers() {
+            self.redraw_all();
+        } else {
+            for area in changed {
+                self.redraw(area);
+            }
         }
         self.advance_cursor();
     }
@@ -554,7 +579,12 @@ impl Engine {
             let sprite = images::load_image(name, &mut self.vm, &mut self.files)?;
             Some(sprite.surface)
         });
-        let running = Running::transition(number, mask, from, to, self.now, duration);
+        let plugin = effect.mask.as_ref().filter(|_| number == 99);
+        let plugin = plugin.and_then(|p| PluginEffect::parse(p, from.width(), from.height()));
+        let running = match plugin {
+            Some(plugin) => Running::plugin(plugin, from, to, self.now, duration),
+            None => Running::transition(number, mask, from, to, self.now, duration),
+        };
         self.wait = Wait::Effect(Box::new(running));
     }
 
@@ -666,9 +696,13 @@ impl Engine {
     fn click(&mut self, real: bool) {
         if real {
             self.skipping = false;
+            if self.click_trap(false) {
+                return;
+            }
         }
         match &mut self.wait {
             Wait::Effect(running) => running.finish(),
+            Wait::Movie(playing) if real && playing.click_ends => self.end_movie(),
             Wait::Pause {
                 click_ends: true,
                 result,
@@ -711,6 +745,9 @@ impl Engine {
 
     fn right_click(&mut self, input: Input) {
         self.skipping = false;
+        if self.click_trap(true) {
+            return;
+        }
         match &self.wait {
             Wait::Pause { result: true, .. } => {
                 self.result = 0;

@@ -176,6 +176,18 @@ impl Player {
                 }
                 None => Ok(()),
             },
+            Request::MovieSound { file, is_loop } => {
+                match (&mut self.sound, self.engine.read_file(&file)) {
+                    (Some(sound), Some(data)) => sound.play_movie(data, is_loop),
+                    _ => Ok(()),
+                }
+            }
+            Request::MovieEnd => {
+                if let Some(sound) = &mut self.sound {
+                    sound.end_movie();
+                }
+                Ok(())
+            }
             Request::Warning(message) => Err(message.into()),
             Request::Fullscreen(fullscreen) => {
                 self.set_fullscreen(fullscreen);

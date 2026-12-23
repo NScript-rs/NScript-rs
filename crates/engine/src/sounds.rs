@@ -88,7 +88,7 @@ impl Sounds {
         }
     }
 
-    fn stop_music(&mut self) {
+    pub fn stop_music(&mut self) {
         self.midi = Track::default();
         self.music = Track::default();
         self.cd = None;

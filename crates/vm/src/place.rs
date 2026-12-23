@@ -73,6 +73,11 @@ impl Vm {
         Place { line, command }
     }
 
+    /// Where the last command or text starts in the script, without counting carriage returns.
+    pub fn text_offset(&self) -> usize {
+        self.returns.remove(self.start)
+    }
+
     /// The open calls and loops, the outermost first.
     pub fn saved_frames(&self) -> Vec<SavedFrame> {
         let frames = self.frames.iter().map(|frame| match *frame {

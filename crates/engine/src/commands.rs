@@ -138,6 +138,7 @@ impl Engine {
                 let (first, last, _) = a.range(1);
                 let is_gone = |n: u32| first == -1 || (first..=last).contains(&(n as i32));
                 self.scene.sprites.retain(|&n, _| !is_gone(n));
+                self.remove_layer_sprites(is_gone);
                 self.buttons.remove_sprite(is_gone);
             }
             "csp2" => {
@@ -147,6 +148,9 @@ impl Engine {
             }
             "vsp" | "vsp2" => {
                 let (first, last, rest) = a.range(2);
+                if name == "vsp" {
+                    self.show_layer_sprites(first, last, rest.int(0) == 1);
+                }
                 for (_, sprite) in self.sprites_mut(name == "vsp2", first, last) {
                     sprite.visible = rest.int(0) == 1;
                 }
@@ -318,7 +322,13 @@ impl Engine {
                 }
             }
 
-            "getret" => self.store(a.target(0), self.result)?,
+            "getret" => match a.target(0) {
+                Some(VarRef::Str(n)) => {
+                    let text = self.drawing.reply.clone();
+                    self.vm.memory_mut().set_str(*n, text)?;
+                }
+                target => self.store(target, self.result)?,
+            },
             "getversion" => self.store(a.target(0), VERSION)?,
             "isskip" => {
                 let value = match self.text_settings.automatic {
@@ -337,7 +347,10 @@ impl Engine {
             _ if self.text_command(name, a)?
                 || self.save_command(name, a)?
                 || self.menu_command(name, a)?
-                || self.extra_command(name, a)? => {}
+                || self.extra_command(name, a)?
+                || self.draw_command(name, a)?
+                || self.movie_command(name, a)?
+                || self.skip_command(name, a)? => {}
             _ if is_sound(name) => {
                 self.sounds.follow(name, a);
                 let args = args.to_vec();
@@ -374,6 +387,7 @@ impl Engine {
     pub(crate) fn clear_state(&mut self) {
         self.set_background(b"black");
         self.scene.sprites.clear();
+        self.remove_layer_sprites(|_| true);
         self.scene.extended_sprites.clear();
         self.scene.bars.clear();
         self.scene.numbers.clear();
@@ -456,6 +470,12 @@ impl Engine {
     fn load_sprite(&mut self, a: Args<'_>, visible: bool) {
         let number = a.int(0);
         if !(0..MAX_SPRITES).contains(&number) {
+            return;
+        }
+        if self.load_layer_sprite(number as u32, a.bytes(1), visible) {
+            self.scene.sprites.remove(&(number as u32));
+            let names = &mut self.saving.names.sprites;
+            names.insert(number as u32, a.bytes(1).to_vec());
             return;
         }
         let sprite = self.load_image_string(a.bytes(1));
@@ -605,7 +625,8 @@ impl Engine {
 
     fn wait_for_button(&mut self, command: &str, target: Option<VarRef>) -> Result<()> {
         let any_click = command == "textbtnwait";
-        if any_click && self.is_skipping() {
+        let skips_wait = self.skips.to_page_end && self.text_wait == TextWait::Click;
+        if any_click && (self.is_skipping() || skips_wait) {
             return self.store(target.as_ref(), 0);
         }
         self.skipping = false;

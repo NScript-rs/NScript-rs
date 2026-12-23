@@ -23,5 +23,6 @@ nscript-gpu = { path = "../gpu" }
 nscript-render = { path = "../render" }
 nscript-script = { path = "../script" }
 nscript-text = { path = "../text" }
+nscript-video = { path = "../video" }
 softbuffer = "0.4.8"
 winit = "0.30.13"
