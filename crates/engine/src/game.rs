@@ -13,12 +13,12 @@ use crate::{Assets, Engine, Folder};
 
 impl Engine {
     /// Loads the game in a directory. The engine and the encoding of its script are found from
-    /// the script. `seed` starts the random numbers. `font` gives the font for a game that has
-    /// no `default.ttf`. Saves go to the same directory, as in the original engines.
+    /// the script. `seed` starts the random numbers. `fonts` gives the font for
+    /// a game that has no `default.ttf`, then others for characters that it lacks. Saves go to the same directory, as in the original engines.
     pub fn open(
         directory: &Path,
         seed: u64,
-        font: impl FnOnce(Encoding) -> Option<Font>,
+        fonts: impl FnOnce(Encoding) -> Vec<Font>,
     ) -> Result<Self, Box<dyn Error>> {
         let options = ScriptOptions {
             prefer_utf8: true,
@@ -43,8 +43,10 @@ impl Engine {
             &ArchiveSetOptions::default(),
         )?;
         let own = Assets::read(&mut assets, b"default.ttf").and_then(Font::new);
-        let font = own.or_else(|| font(encoding)).ok_or("no font found")?;
+        let mut fonts = own.into_iter().chain(fonts(encoding));
+        let font = fonts.next().ok_or("no font found")?;
         let mut engine = Self::new(vm, Box::new(assets), font);
+        fonts.for_each(|font| engine.text.fonts_mut().add_fallback(font));
         engine.set_storage(Box::new(Folder::new(directory, encoding)));
         Ok(engine)
     }

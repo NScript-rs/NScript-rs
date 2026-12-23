@@ -39,7 +39,10 @@ fn main() -> Result<(), Box<dyn Error>> {
     let choices: Vec<usize> = choices.map(str::parse).collect::<Result<_, _>>()?;
     let mut choices = choices.into_iter();
 
-    let mut engine = Engine::open(root.as_ref(), 1, |_| Font::new(fs::read(font).ok()?))?;
+    let mut engine = Engine::open(root.as_ref(), 1, |_| {
+        let font = fs::read(font).ok().and_then(Font::new);
+        font.into_iter().collect()
+    })?;
     // Do not write into the game.
     engine.set_storage(Box::new(MemoryStorage::default()));
 

@@ -3,6 +3,7 @@
 //! Plays a game in a window.
 
 mod font;
+mod screen;
 mod sound;
 mod view;
 
@@ -10,10 +11,9 @@ use std::{
     env,
     error::Error,
     fs,
-    num::NonZeroU32,
     path::PathBuf,
     process::ExitCode,
-    rc::Rc,
+    sync::Arc,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
@@ -29,12 +29,13 @@ use winit::{
     window::{Fullscreen, Window, WindowId},
 };
 
-use crate::{sound::SoundPlayer, view::View};
+use crate::{screen::Screen, sound::SoundPlayer, view::View};
 
 const USAGE: &str = "\
 Usage: nscript [options] [game directory]
 
   --fullscreen         start in full screen (F11 or Alt+Enter changes it)
+  --no-gpu             draw without the graphics card
   --mute               open no audio device
   --font <file>        font for games that have no default.ttf
   --saves <folder>     where saves go, if not to the game directory
@@ -48,6 +49,7 @@ const MAX_ERRORS: usize = 100;
 struct Options {
     directory: PathBuf,
     fullscreen: bool,
+    no_gpu: bool,
     mute: bool,
     font: Option<PathBuf>,
     saves: Option<PathBuf>,
@@ -60,6 +62,7 @@ impl Options {
         let mut options = Self {
             directory: ".".into(),
             fullscreen: false,
+            no_gpu: false,
             mute: false,
             font: None,
             saves: None,
@@ -69,6 +72,7 @@ impl Options {
         while let Some(arg) = args.next() {
             match arg.as_str() {
                 "--fullscreen" => options.fullscreen = true,
+                "--no-gpu" => options.no_gpu = true,
                 "--mute" => options.mute = true,
                 "--font" => options.font = Some(args.next()?.into()),
                 "--saves" => options.saves = Some(args.next()?.into()),
@@ -84,8 +88,6 @@ impl Options {
     }
 }
 
-type Screen = softbuffer::Surface<OwnedDisplayHandle, Rc<Window>>;
-
 struct Player {
     engine: Engine,
     sound: Option<SoundPlayer>,
@@ -94,7 +96,8 @@ struct Player {
     fullscreen: bool,
     alt_held: bool,
     display: OwnedDisplayHandle,
-    window: Option<(Rc<Window>, Screen)>,
+    screen: Option<Screen>,
+    use_card: bool,
     last_drawn: Option<Instant>,
 }
 
@@ -109,16 +112,15 @@ impl Player {
         let attributes = Window::default_attributes()
             .with_title(&self.title)
             .with_inner_size(LogicalSize::new(width, height));
-        let window = Rc::new(event_loop.create_window(attributes)?);
-        let context = softbuffer::Context::new(self.display.clone())?;
-        let screen = Screen::new(&context, Rc::clone(&window))?;
-        self.window = Some((window, screen));
+        let window = Arc::new(event_loop.create_window(attributes)?);
+        let screen = Screen::new(window, self.display.clone(), self.use_card)?;
+        self.screen = Some(screen);
         self.apply_fullscreen();
         Ok(())
     }
 
     fn apply_fullscreen(&self) {
-        if let Some((window, _)) = &self.window {
+        if let Some(Screen { window, .. }) = &self.screen {
             window.set_fullscreen(self.fullscreen.then_some(Fullscreen::Borderless(None)));
         }
     }
@@ -140,7 +142,7 @@ impl Player {
         let result = match request {
             Request::Title(title) => {
                 self.title = self.engine.decode(&title);
-                if let Some((window, _)) = &self.window {
+                if let Some(Screen { window, .. }) = &self.screen {
                     window.set_title(&self.title);
                 }
                 Ok(())
@@ -166,23 +168,9 @@ impl Player {
     }
 
     fn draw(&mut self) -> Result<(), Box<dyn Error>> {
-        let game = self.game_size();
-        let Some((window, screen)) = &mut self.window else {
-            return Ok(());
-        };
-        let size = window.inner_size();
-        let (Some(width), Some(height)) =
-            (NonZeroU32::new(size.width), NonZeroU32::new(size.height))
-        else {
-            // Minimised.
-            return Ok(());
-        };
-        screen.resize(width, height)?;
-        let mut buffer = screen.buffer_mut()?;
-        let view = View::new(game, (size.width, size.height));
-        view.draw(self.engine.screen(), &mut buffer, size.width);
-        window.pre_present_notify();
-        buffer.present()?;
+        if let Some(screen) = &mut self.screen {
+            screen.show(self.engine.screen())?;
+        }
         self.last_drawn = Some(Instant::now());
         Ok(())
     }
@@ -232,7 +220,7 @@ impl Player {
 
 impl ApplicationHandler for Player {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
-        if self.window.is_none()
+        if self.screen.is_none()
             && let Err(e) = self.open_window(event_loop)
         {
             eprintln!("cannot open a window: {e}");
@@ -251,7 +239,7 @@ impl ApplicationHandler for Player {
             }
             WindowEvent::CursorMoved { position, .. } => {
                 let game = self.game_size();
-                if let Some((window, _)) = &self.window {
+                if let Some(Screen { window, .. }) = &self.screen {
                     let size = window.inner_size();
                     let view = View::new(game, (size.width, size.height));
                     let (x, y) = view.to_game(game, position.x, position.y);
@@ -300,7 +288,7 @@ impl ApplicationHandler for Player {
         if self.engine.waiting() == Waiting::Ended {
             return event_loop.exit();
         }
-        if let Some((window, _)) = &self.window {
+        if let Some(Screen { window, .. }) = &self.screen {
             window.request_redraw();
         }
         let next = self
@@ -325,8 +313,14 @@ fn run(options: Options) -> Result<(), Box<dyn Error>> {
         }
         None => None,
     };
-    let find_font = |encoding| font.or_else(|| font::find(encoding));
-    let mut engine = Engine::open(&options.directory, seed, find_font).map_err(|e| {
+    let mut engine = Engine::open(&options.directory, seed, |encoding| {
+        let own = font.map(|font| vec![font]);
+        own.unwrap_or_default()
+            .into_iter()
+            .chain(font::find(encoding))
+            .collect()
+    })
+    .map_err(|e| {
         format!(
             "cannot open the game in {}: {e}",
             options.directory.display()
@@ -358,7 +352,8 @@ fn run(options: Options) -> Result<(), Box<dyn Error>> {
         fullscreen: options.fullscreen,
         alt_held: false,
         display: event_loop.owned_display_handle(),
-        window: None,
+        screen: None,
+        use_card: !options.no_gpu,
         last_drawn: None,
     };
     let result = event_loop.run_app(&mut player);

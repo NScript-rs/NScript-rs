@@ -1228,6 +1228,7 @@ dependencies = [
  "fontdb",
  "nscript-audio",
  "nscript-engine",
+ "nscript-gpu",
  "nscript-render",
  "nscript-script",
  "nscript-text",

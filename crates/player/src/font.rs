@@ -32,15 +32,22 @@ const CHINESE: [&str; 10] = [
     "Heiti SC",
 ];
 
-/// A font for the script's language, or another one that at least has its characters.
-pub fn find(encoding: Encoding) -> Option<Font> {
+/// The best font for the script's language, then one for the other language, for characters
+/// that the first one lacks.
+pub fn find(encoding: Encoding) -> Vec<Font> {
     let mut fonts = Database::new();
     fonts.load_system_fonts();
-    let (names, sample) = match encoding {
-        Encoding::Gbk => (CHINESE.iter().chain(&JAPANESE), '这'),
-        _ => (JAPANESE.iter().chain(&CHINESE), 'あ'),
-    };
-    let named = names.filter_map(|name| {
+    let mut wanted = [(JAPANESE, 'あ'), (CHINESE, '这')];
+    if encoding == Encoding::Gbk {
+        wanted.reverse();
+    }
+    let found = wanted.map(|(names, sample)| find_font(&fonts, &names, sample));
+    found.into_iter().flatten().collect()
+}
+
+/// The first of these fonts that is there, or else any font that has `sample`.
+fn find_font(fonts: &Database, names: &[&str], sample: char) -> Option<Font> {
+    let named = names.iter().filter_map(|name| {
         fonts.query(&Query {
             families: &[Family::Name(name)],
             ..Query::default()

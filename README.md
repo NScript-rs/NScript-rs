@@ -33,6 +33,8 @@ cargo run --release -p nscript-player -- <game folder>
 Click, Enter or Space goes on, holding Ctrl skips, and F11 changes to full screen. On Linux,
 building needs the ALSA headers (`libasound2-dev` on Debian and Ubuntu).
 
+The window uses the graphics card if there is one. `--no-gpu` turns that off.
+
 Games without a `default.ttf` in their folder use a Japanese or Chinese font of the computer.
 `--font <file>` chooses another one.
 
