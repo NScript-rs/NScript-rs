@@ -473,3 +473,163 @@ fn screenshots() {
     let middle = game.pixel(102, 100);
     assert!(middle & 0xff > 0x70 && middle >> 16 > 0x70, "{middle:06x}");
 }
+
+const MENU: &str = "rmenu \"ＡＡ\",save,\"ＢＢ\",load,\"ＣＣ\",lookback,\"ＤＤ\",reset,\"ＥＥ\",skip\n\
+                    savename \"Ｓ\",\"Ｌ\",\"Ｎ\"\nsavenumber 3\nmenusetwindow 20,20,0,0,0,0,#202020";
+
+impl Game {
+    fn right_click(&mut self) -> Waiting {
+        self.engine.input(Input::RightClick);
+        self.after(0)
+    }
+
+    /// Clicks the button with this number.
+    fn press(&mut self, number: i32) -> Waiting {
+        let Waiting::Button(buttons) = self.engine.waiting() else {
+            panic!("no buttons");
+        };
+        let area = buttons.iter().find(|(n, _)| *n == number).unwrap().1;
+        self.click_at(area.x + area.w / 2, area.y + area.h / 2)
+    }
+
+    fn button_count(&self) -> usize {
+        match self.engine.waiting() {
+            Waiting::Button(buttons) => buttons.len(),
+            _ => 0,
+        }
+    }
+}
+
+#[test]
+fn the_menu_covers_the_text_and_goes_away() {
+    let body = "*start\nbg #ff0000,1\nあ@い\\\nmov %0,1\nclick";
+    let mut game = Game::new(MENU, body);
+    let before = game.engine.screen().pixels().to_vec();
+    game.right_click();
+    assert_eq!(game.button_count(), 5);
+    // The colour of the menu window darkens the picture.
+    assert_eq!(game.pixel(5, 5), 0x200000);
+    // Beside the items nothing happens.
+    game.click_at(5, 5);
+    assert_eq!(game.button_count(), 5);
+    assert_eq!(game.right_click(), Waiting::Click);
+    assert!(game.engine.screen().pixels() == before);
+    game.click();
+    assert_eq!((game.click(), game.int(0)), (Waiting::Click, 1));
+}
+
+#[test]
+fn the_menu_saves_and_loads() {
+    let body = "*start\nmov %1,5\nあ\\\nmov %1,6\nい\\\nmov %1,7\nclick";
+    let mut game = Game::new(MENU, body);
+    game.right_click();
+    game.press(1);
+    assert_eq!(game.button_count(), 3);
+    game.press(2);
+    // No goes back to the slots.
+    game.press(2);
+    assert_eq!(game.button_count(), 3);
+    game.press(2);
+    assert_eq!(game.press(1), Waiting::Click);
+    assert!(game.engine.saved_at(2).is_some());
+    game.click();
+    assert_eq!(game.int(1), 6);
+    game.right_click();
+    game.press(2);
+    // An empty slot does nothing.
+    game.press(1);
+    assert_eq!(game.button_count(), 3);
+    game.press(2);
+    assert_eq!((game.press(1), game.int(1)), (Waiting::Click, 5));
+    game.click();
+    assert_eq!(game.int(1), 6);
+}
+
+#[test]
+fn the_menu_resets_and_skips() {
+    let body = "*start\ninc %1:inc %4000\nあ\\い\\\nmov %1,9\nclick";
+    let mut game = Game::new(MENU, body);
+    game.right_click();
+    game.press(4);
+    game.press(1);
+    assert_eq!((game.int(1), game.int(4000)), (1, 2));
+    game.right_click();
+    assert_eq!((game.press(5), game.int(1)), (Waiting::Click, 9));
+}
+
+#[test]
+fn old_pages_can_be_read_again() {
+    let body =
+        "*start\nsetwindow 0,0,20,10,20,20,0,0,0,0,0,#ffffff,0,0,639,479\nあ\\い\\う\\\nclick";
+    let mut game = Game::new(MENU, body);
+    game.click();
+    game.click();
+    let now = game.engine.screen().pixels().to_vec();
+    game.engine.input(Input::WheelUp);
+    game.after(0);
+    // Up and down.
+    assert_eq!(game.button_count(), 2);
+    game.press(1);
+    // This is the first page.
+    assert_eq!(game.button_count(), 1);
+    assert!(game.engine.screen().pixels() != now);
+    game.engine.input(Input::WheelDown);
+    game.engine.input(Input::WheelDown);
+    assert_eq!(game.after(0), Waiting::Click);
+    assert!(game.engine.screen().pixels() == now);
+}
+
+#[test]
+fn a_script_can_open_the_menu_and_ask() {
+    let body = "*start\nsystemcall load\nmov %0,1\nyesnobox %1,\"？\",\"\"\n\
+                okcancelbox %2,\"？\",\"\"\nmesbox \"！\",\"\"\nclick";
+    let mut game = Game::new(MENU, body);
+    assert_eq!((game.button_count(), game.int(0)), (3, 0));
+    game.right_click();
+    assert_eq!((game.button_count(), game.int(0)), (2, 1));
+    game.press(1);
+    game.press(2);
+    assert_eq!((game.int(1), game.int(2), game.button_count()), (1, 0, 1));
+    assert_eq!(game.press(1), Waiting::Click);
+}
+
+#[test]
+fn pages_turn_by_themselves() {
+    let body = "*start\nあ\\\ninc %0\nい\\\ninc %0\nう\\\ninc %0\nclick";
+    let mut game = Game::new("automode_time 500", body);
+    assert_eq!((game.after(5000), game.int(0)), (Waiting::Click, 0));
+    game.engine.input(Input::Press(Key::A));
+    assert_eq!((game.after(499), game.int(0)), (Waiting::Click, 0));
+    game.after(1);
+    assert_eq!(game.int(0), 1);
+    // The first click only ends this mode.
+    game.click();
+    assert_eq!((game.after(5000), game.int(0)), (Waiting::Click, 1));
+    game.click();
+    assert_eq!(game.int(0), 2);
+}
+
+#[test]
+fn clicks_and_choices_make_sounds() {
+    let define = "clickvoice \"c.wav\",\"p.wav\"\nselectvoice \"o.wav\",\"h.wav\",\"s.wav\"";
+    let mut game = Game::new(define, "*start\nあ@い\\\nselnum %0,\"う\",\"え\"\nclick");
+    game.click();
+    game.click();
+    game.press(1);
+    let sounds = game
+        .engine
+        .take_requests()
+        .into_iter()
+        .filter_map(|r| match r {
+            Request::Sound { args, .. } => match args.first() {
+                Some(nscript_script::ArgValue::Str(s)) => Some(s.value.clone()),
+                _ => None,
+            },
+            _ => None,
+        });
+    let files: Vec<_> = sounds.collect();
+    assert_eq!(
+        files,
+        [&b"c.wav"[..], b"p.wav", b"o.wav", b"h.wav", b"s.wav"]
+    );
+}

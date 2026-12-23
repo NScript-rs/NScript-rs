@@ -522,7 +522,7 @@ impl Vm {
     }
 
     /// Goes to the start of the game with the local variables cleared.
-    fn restart(&mut self) -> Result<()> {
+    pub fn restart(&mut self) -> Result<()> {
         self.defining = false;
         self.frames.clear();
         self.leaving_loop = false;

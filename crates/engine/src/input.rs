@@ -31,4 +31,6 @@ pub enum Key {
     Tab,
     /// `s`, which skips text until the next key or click.
     S,
+    /// `a`, which turns pages by itself until the next key or click.
+    A,
 }

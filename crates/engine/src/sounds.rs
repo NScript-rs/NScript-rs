@@ -134,7 +134,7 @@ impl Sounds {
     }
 }
 
-fn request(command: &'static str, files: &[&[u8]]) -> Request {
+pub(crate) fn request(command: &'static str, files: &[&[u8]]) -> Request {
     let args = files.iter().map(|file| {
         ArgValue::Str(StrArg {
             value: file.to_vec(),

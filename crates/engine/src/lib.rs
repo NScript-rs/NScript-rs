@@ -21,6 +21,7 @@ mod engine;
 mod game;
 mod images;
 mod input;
+mod menu;
 mod saving;
 mod sounds;
 mod storage;

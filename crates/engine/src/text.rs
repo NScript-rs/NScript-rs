@@ -51,6 +51,12 @@ pub(crate) struct TextSettings {
     speed_percent: i32,
     /// `autoclick`: a wait for a click ends by itself after this time.
     autoclick: Option<i32>,
+    /// Pages turn by themselves, after `automode_time` in milliseconds. A negative time is for
+    /// each character.
+    pub automatic: bool,
+    automatic_time: i32,
+    /// Characters since the last wait for a click.
+    characters: i32,
     /// `selectcolor`, for a choice without and with the pointer on it.
     choice_colors: [u32; 2],
     pub shade_distance: [i32; 2],
@@ -75,6 +81,9 @@ impl Default for TextSettings {
             speed: 1,
             speed_percent: 100,
             autoclick: None,
+            automatic: false,
+            automatic_time: 1000,
+            characters: 0,
             choice_colors: [0xaaaaaa, 0xffffff],
             shade_distance: [1, 1],
             cursors: Default::default(),
@@ -88,6 +97,15 @@ impl Default for TextSettings {
 }
 
 impl TextSettings {
+    /// How long a wait for a click lasts if the player does nothing.
+    pub fn time_for_page(&self) -> Option<i32> {
+        match self.automatic_time {
+            _ if !self.automatic => self.autoclick,
+            time if time < 0 => Some(time.saturating_neg().saturating_mul(self.characters)),
+            time => Some(time),
+        }
+    }
+
     pub fn save_cursors(&self) -> [nscript_saves::Cursor; 2] {
         self.cursors.clone().map(|cursor| nscript_saves::Cursor {
             image: cursor.name,
@@ -213,6 +231,7 @@ impl Engine {
             "defaultspeed" => self.text_settings.speeds = [a.int(0), a.int(1), a.int(2)],
             "h_speedpercent" => self.text_settings.speed_percent = a.int(0).max(1),
             "autoclick" => self.text_settings.autoclick = Some(a.int(0)).filter(|&t| t > 0),
+            "automode_time" => self.text_settings.automatic_time = a.int(0),
             "shadedistance" => {
                 self.text_settings.shade_distance = [a.int(0), a.int(1)].map(|d| match d {
                     0 => 1,
@@ -504,6 +523,7 @@ impl Engine {
         let kind = match step {
             Step::Drawn { wait } => {
                 self.mark_text(before);
+                self.text_settings.characters += 1;
                 if !self.is_skipping() && !self.text_settings.rushed {
                     self.wait_for_character(wait);
                 }
@@ -537,8 +557,8 @@ impl Engine {
         if self.is_skipping() {
             self.end_text_click(new_page);
         } else {
-            let autoclick = self.text_settings.autoclick;
-            let until = autoclick.map(|t| self.now + t as u64);
+            let time = self.text_settings.time_for_page();
+            let until = time.map(|t| self.now + t as u64);
             self.wait = Wait::TextClick { new_page, until };
             self.mark_text(before);
         }
@@ -567,12 +587,14 @@ impl Engine {
     /// Goes on with text after its `textgosub` routine has returned.
     pub(crate) fn end_text_call(&mut self, call: TextCall) {
         self.text.resume_line(call.line);
+        self.text_settings.characters = 0;
         self.in_text = true;
         self.text_wait = TextWait::None;
     }
 
     pub(crate) fn end_text_click(&mut self, new_page: bool) {
         self.text_settings.next_character = self.now;
+        self.text_settings.characters = 0;
         if new_page {
             self.new_page();
         } else if let Some(area) = self.text_settings.cursor_area.take() {

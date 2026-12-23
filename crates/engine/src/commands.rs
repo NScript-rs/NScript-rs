@@ -318,17 +318,23 @@ impl Engine {
 
             "getret" => self.store(a.target(0), self.result)?,
             "getversion" => self.store(a.target(0), VERSION)?,
-            "isskip" => self.store(a.target(0), self.skipping.into())?,
+            "isskip" => {
+                let value = match self.text_settings.automatic {
+                    true => 2,
+                    false => self.skipping.into(),
+                };
+                self.store(a.target(0), value)?;
+            }
             "isdown" => self.store(a.target(0), 0)?,
             "ispage" => {
                 self.store(a.target(0), (self.text_wait == TextWait::NewPage).into())?;
             }
             "skipoff" => self.skipping = false,
-            "systemcall" => self.requests.push(Request::Menu(a.bytes(0).to_vec())),
-
             "rmode" => self.menu_enabled = a.int(0) != 0,
 
-            _ if self.text_command(name, a)? || self.save_command(name, a)? => {}
+            _ if self.text_command(name, a)?
+                || self.save_command(name, a)?
+                || self.menu_command(name, a)? => {}
             _ if is_sound(name) => {
                 self.sounds.follow(name, a);
                 let args = args.to_vec();
@@ -356,7 +362,7 @@ impl Engine {
         self.start_effect(&effect);
     }
 
-    fn reset(&mut self) {
+    pub(crate) fn reset(&mut self) {
         self.clear_state();
         self.redraw_all();
     }
@@ -608,11 +614,17 @@ impl Engine {
             self.run_control(&control);
         }
         self.button_wait_start = self.now;
-        let time = self.button_time.filter(|&t| t >= 0);
+        let mut time = self.button_time.filter(|&t| t >= 0);
+        let mut late_number = -2;
+        if any_click && time.is_none() {
+            time = self.text_settings.time_for_page();
+            late_number = 0;
+        }
         self.wait = Wait::Button {
             target,
             clears: command == "btnwait",
             deadline: time.map(|t| self.now + t as u64),
+            late_number,
             any_click,
         };
         self.buttons.over = None;
@@ -645,6 +657,8 @@ impl Engine {
         self.text.locate(Some(start.0), Some(start.1));
         self.choices = Some(choices);
         self.skipping = false;
+        self.text_settings.automatic = false;
+        self.choice_sound(false);
         self.wait = Wait::Choice;
         self.redraw_all();
         self.update_hover();

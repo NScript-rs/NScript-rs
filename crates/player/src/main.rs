@@ -212,6 +212,7 @@ impl Player {
             WindowKey::Named(NamedKey::PageDown) => Key::PageDown,
             WindowKey::Named(NamedKey::Tab) => Key::Tab,
             WindowKey::Character(c) if c.eq_ignore_ascii_case("s") => Key::S,
+            WindowKey::Character(c) if c.eq_ignore_ascii_case("a") => Key::A,
             _ => return,
         };
         self.input(Input::Press(key));

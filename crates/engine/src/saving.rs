@@ -114,11 +114,8 @@ impl Engine {
             "saveon" | "saveoff" => {}
             "autosaveoff" => (self.saving.manual, self.saving.enabled) = (true, false),
             "savegame" | "savegame2" => {
-                if self.saving.enabled {
-                    self.remember_page();
-                }
                 let title = (name == "savegame2").then(|| a.bytes(1));
-                self.save_game(a.int(0), title);
+                self.save_now(a.int(0), title);
             }
             "loadgame" => {
                 self.load_game(a.int(0))?;
@@ -255,6 +252,14 @@ impl Engine {
                 .push(Request::Warning(format!("cannot write {name}: {e}")));
         }
         result.is_ok()
+    }
+
+    /// Saves the present state if a script or the player asks for it on an empty page.
+    pub(crate) fn save_now(&mut self, number: i32, title: Option<&[u8]>) -> bool {
+        if self.saving.enabled {
+            self.remember_page();
+        }
+        self.save_game(number, title)
     }
 
     /// Saves the game in a slot. Returns whether that worked.

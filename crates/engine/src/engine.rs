@@ -14,6 +14,7 @@ use crate::{
     buttons::{Buttons, Control, Look, parse_control},
     effect::{Effect, Effects, Running},
     images,
+    menu::{Menu, MenuSettings, Page},
     saving::Saving,
     sounds::Sounds,
     storage::Files,
@@ -34,8 +35,6 @@ pub enum Request {
     ButtonSound { channel: i32, file: Vec<u8> },
     /// The window title, in the encoding of the script.
     Title(Vec<u8>),
-    /// `systemcall` and other uses of menus that this crate does not have yet.
-    Menu(Vec<u8>),
     /// Something went wrong that the player should know, such as a save that was not written.
     Warning(String),
 }
@@ -79,9 +78,13 @@ pub(crate) enum Wait {
         target: Option<VarRef>,
         clears: bool,
         deadline: Option<u64>,
+        /// The result if the time runs out.
+        late_number: i32,
         any_click: bool,
     },
     Choice,
+    /// A page of the menu is open.
+    Menu,
     Ended,
 }
 
@@ -124,6 +127,8 @@ pub struct Engine {
     pub(crate) sounds: Sounds,
     /// `rmode`: whether a right click opens the menu.
     pub(crate) menu_enabled: bool,
+    pub(crate) menu_settings: MenuSettings,
+    pub(crate) menu: Option<Menu>,
     pub(crate) scene: Scene,
     /// What the player sees. It follows the scene only where a command says so.
     pub(crate) screen: Surface,
@@ -132,7 +137,7 @@ pub struct Engine {
     /// An event that must wait until the text window has faded.
     postponed: Option<Event>,
     /// An error from input, for the next update to return.
-    failure: Option<Error>,
+    pub(crate) failure: Option<Error>,
     pub(crate) requests: Vec<Request>,
     pub(crate) ignored: BTreeSet<Vec<u8>>,
 
@@ -197,6 +202,8 @@ impl Engine {
             saving: Saving::default(),
             sounds: Sounds::default(),
             menu_enabled: true,
+            menu_settings: MenuSettings::default(),
+            menu: None,
             now: 0,
             wait: Wait::Nothing,
             postponed: None,
@@ -280,7 +287,8 @@ impl Engine {
                 click_ends: false, ..
             } => Waiting::Time,
             Wait::Pause { .. } | Wait::TextClick { .. } => Waiting::Click,
-            Wait::Button { .. } | Wait::Choice => Waiting::Button(
+            Wait::Menu if self.buttons.list.is_empty() => Waiting::Click,
+            Wait::Button { .. } | Wait::Choice | Wait::Menu => Waiting::Button(
                 self.buttons
                     .list
                     .iter()
@@ -299,7 +307,7 @@ impl Engine {
             Wait::Pause { until, .. } | Wait::TextClick { until, .. } => *until,
             Wait::Character { until } => Some(*until),
             Wait::Button { deadline, .. } => *deadline,
-            Wait::Choice => None,
+            Wait::Choice | Wait::Menu => None,
         };
         let sprites = self.scene.sprites.values();
         let sprites = sprites
@@ -450,9 +458,11 @@ impl Engine {
             }
             Wait::Button {
                 deadline: Some(deadline),
+                late_number,
                 ..
             } if *deadline <= self.now => {
-                self.press_button(-2);
+                let number = *late_number;
+                self.press_button(number);
             }
             _ => {}
         }
@@ -495,6 +505,9 @@ impl Engine {
             false => (None, None),
         };
         self.scene.overlays.clear();
+        if let Some(menu) = &self.menu {
+            self.scene.overlays.extend_from_slice(&menu.labels);
+        }
         for (i, button) in self.buttons.list.iter().enumerate().rev() {
             let is_over = self.buttons.over == Some(i);
             match &button.look {
@@ -555,6 +568,11 @@ impl Engine {
     }
 
     pub fn input(&mut self, input: Input) {
+        if self.text_settings.automatic && !matches!(input, Input::Move { .. } | Input::Skip(false))
+        {
+            self.stop_automatic();
+            return;
+        }
         match input {
             Input::Move { x, y } => {
                 self.pointer = Pointer { x, y };
@@ -569,6 +587,11 @@ impl Engine {
             Input::Click | Input::Press(Key::Enter) => self.click(true),
             Input::Press(Key::Space) => self.click(true),
             Input::RightClick | Input::Press(Key::Escape) => self.right_click(input),
+            Input::WheelUp if matches!(self.wait, Wait::Menu) => self.press_menu(-2),
+            Input::WheelDown if matches!(self.wait, Wait::Menu) => self.press_menu(-3),
+            Input::WheelUp if matches!(self.wait, Wait::TextClick { .. }) => {
+                self.open_menu(Page::Log(self.saving.pages.len().wrapping_sub(1)));
+            }
             Input::WheelUp | Input::Press(Key::Left) if self.uses_wheel => self.press_special(-2),
             Input::WheelDown | Input::Press(Key::Right) if self.uses_wheel => {
                 self.press_special(-3);
@@ -578,10 +601,8 @@ impl Engine {
                     self.click(true);
                 }
             }
-            Input::Press(Key::S) => {
-                self.skipping = true;
-                self.click(false);
-            }
+            Input::Press(Key::S) => self.start_skipping(),
+            Input::Press(Key::A) => self.start_automatic(),
             Input::Press(Key::Up) if self.uses_cursor => self.press_special(-40),
             Input::Press(Key::Right) if self.uses_cursor => self.press_special(-41),
             Input::Press(Key::Down) if self.uses_cursor => self.press_special(-42),
@@ -589,6 +610,43 @@ impl Engine {
             Input::Press(Key::Up) => self.move_to_button(1),
             Input::Press(Key::Down) => self.move_to_button(-1),
             Input::WheelUp | Input::Press(_) => {}
+        }
+    }
+
+    pub(crate) fn start_skipping(&mut self) {
+        if !matches!(self.wait, Wait::Menu) {
+            self.skipping = true;
+            self.click(false);
+        }
+    }
+
+    /// Pages turn by themselves from now on.
+    pub(crate) fn start_automatic(&mut self) {
+        if matches!(self.wait, Wait::Menu | Wait::Choice) {
+            return;
+        }
+        self.skipping = false;
+        self.text_settings.automatic = true;
+        self.set_page_time();
+    }
+
+    fn stop_automatic(&mut self) {
+        self.text_settings.automatic = false;
+        self.set_page_time();
+    }
+
+    /// Changes how long the present wait in the text lasts.
+    fn set_page_time(&mut self) {
+        let end = self.text_settings.time_for_page();
+        let end = end.map(|time| self.now + time as u64);
+        match &mut self.wait {
+            Wait::TextClick { until, .. } => *until = end,
+            Wait::Button {
+                deadline,
+                late_number: 0,
+                ..
+            } => *deadline = end,
+            _ => {}
         }
     }
 
@@ -615,7 +673,14 @@ impl Engine {
             Wait::TextClick { new_page, .. } => {
                 let new_page = *new_page;
                 self.wait = Wait::Nothing;
+                if real {
+                    self.click_sound(new_page);
+                }
                 self.end_text_click(new_page);
+            }
+            Wait::Menu if real => {
+                let over = self.buttons.over.and_then(|i| self.buttons.list.get(i));
+                self.press_menu(over.map_or(0, |b| b.number));
             }
             Wait::Button {
                 any_click: true, ..
@@ -645,8 +710,9 @@ impl Engine {
                 self.press_button(if escape { -10 } else { -1 });
             }
             Wait::TextClick { .. } | Wait::Choice if self.menu_enabled => {
-                self.requests.push(Request::Menu(b"rmenu".to_vec()))
+                self.open_right_click_menu();
             }
+            Wait::Menu => self.press_menu(-1),
             _ => {}
         }
     }
@@ -679,6 +745,7 @@ impl Engine {
             return;
         };
         self.wait = Wait::Nothing;
+        self.choice_sound(true);
         self.buttons.clear();
         let label = choices
             .items
@@ -699,8 +766,7 @@ impl Engine {
 
     /// Moves the pointer to the next button in the order of the script, or the one before.
     fn move_to_button(&mut self, step: isize) {
-        if !matches!(self.wait, Wait::Button { .. } | Wait::Choice) || self.buttons.list.is_empty()
-        {
+        if !self.offers_buttons() || self.buttons.list.is_empty() {
             return;
         }
         let count = self.buttons.list.len();
@@ -716,9 +782,13 @@ impl Engine {
         self.update_hover();
     }
 
+    fn offers_buttons(&self) -> bool {
+        matches!(self.wait, Wait::Button { .. } | Wait::Choice | Wait::Menu)
+    }
+
     /// Shows the button under the pointer as active.
     pub(crate) fn update_hover(&mut self) {
-        if !matches!(self.wait, Wait::Button { .. } | Wait::Choice) {
+        if !self.offers_buttons() {
             return;
         }
         let over = self.buttons.at(self.pointer.x, self.pointer.y);
@@ -731,6 +801,9 @@ impl Engine {
             .and_then(|i| self.buttons.list.get(i))
             .cloned();
         self.buttons.over = over;
+        if over.is_some() {
+            self.hover_sound();
+        }
         if let Some(Look::Sprite { sprite, .. }) = before.map(|b| b.look) {
             self.show_cell(sprite, 0);
         }

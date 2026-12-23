@@ -17,4 +17,4 @@ mod window;
 pub use font::{Font, Fonts};
 pub use pen::{Extent, Style};
 pub use rules::{Layout, Ligatures, RubySize, Rules, kinsoku_default};
-pub use window::{Choice, PausedLine, Step, TextWindow};
+pub use window::{Choice, PausedLine, PausedPage, Step, TextWindow};

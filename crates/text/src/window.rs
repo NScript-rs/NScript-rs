@@ -48,6 +48,16 @@ pub struct Choice {
 /// The rest of a line that [`TextWindow::pause_line`] took away.
 pub struct PausedLine(Line);
 
+/// The page that [`TextWindow::pause_page`] took away.
+pub struct PausedPage {
+    pen: Pen,
+    surface: Surface,
+    page: Vec<u8>,
+    page_half_width: bool,
+    page_color: Option<u32>,
+    line: Line,
+}
+
 /// The message window: where text goes, what it looks like, and the text shown so far.
 pub struct TextWindow {
     painter: Painter,
@@ -268,6 +278,31 @@ impl TextWindow {
     /// Goes on with a line at the present position.
     pub fn resume_line(&mut self, line: PausedLine) {
         self.line = line.0;
+    }
+
+    /// Takes away the whole page with its picture, so that the window can show other text.
+    pub fn pause_page(&mut self) -> PausedPage {
+        let empty = Surface::new(self.surface.width(), self.surface.height(), 0);
+        let paused = PausedPage {
+            pen: self.pen.clone(),
+            surface: std::mem::replace(&mut self.surface, empty),
+            page: std::mem::take(&mut self.page),
+            page_half_width: self.page_half_width,
+            page_color: self.page_color,
+            line: std::mem::take(&mut self.line),
+        };
+        self.clear();
+        paused
+    }
+
+    /// Brings a page back in place of the present one.
+    pub fn resume_page(&mut self, paused: PausedPage) {
+        self.pen = paused.pen;
+        self.surface = paused.surface;
+        self.page = paused.page;
+        self.page_half_width = paused.page_half_width;
+        self.page_color = paused.page_color;
+        self.line = paused.line;
     }
 
     /// Draws the next character, or finds the next wait.
