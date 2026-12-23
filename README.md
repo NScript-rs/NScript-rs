@@ -16,6 +16,7 @@ screen, saves and menus do not yet.
 | `crates/vm` | Interpreter: variables, control flow and calculation. Everything else goes to the host as events. |
 | `crates/engine` | Runs a game without a window: images, effects, waits, buttons and choices. |
 | `crates/render` | Software compositor: sprites, layers, blending and transitions. |
+| `crates/text` | Fonts, line breaking, ruby and the waits inside text. |
 | `crates/audio` | Sound decoding and mixing. |
 | `crates/player` | The `nscript` program: a window and an audio device around the engine. |
 
