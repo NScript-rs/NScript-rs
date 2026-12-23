@@ -4,8 +4,10 @@ A new engine, written in Rust, for running NScripter and ONScripter games. The a
 support the features of the original NScripter and of the relevant ONScripter branches,
 with each variant handled as a profile over one shared core.
 
-**Status:** early. Pictures, text, choices, waits, sound and the save commands of scripts work
-in several real games. The right-click menu does not yet.
+**Status:** early. Nine real games start and play for their first few hundred screens, with
+pictures, text, choices, effects, movies, sound commands, saves and the right-click menu. No
+game has been played to its end yet. Lua scripts, movies other than MPEG-1 and typing text
+into a game do not work yet.
 
 ## Layout
 
@@ -31,7 +33,8 @@ Every directory under `crates/` joins the workspace automatically.
 cargo run --release -p nscript-player -- <game folder>
 ```
 
-Click, Enter or Space goes on, holding Ctrl skips, and F11 changes to full screen. On Linux,
+Click, Enter or Space goes on, holding Ctrl skips, a right click or Escape opens the menu, A
+turns the pages by itself, and F11 changes to full screen. On Linux,
 building needs the ALSA headers (`libasound2-dev` on Debian and Ubuntu).
 
 The window uses the graphics card if there is one. `--no-gpu` turns that off.
