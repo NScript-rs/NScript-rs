@@ -17,7 +17,7 @@ struct Op {
     color: u32,
     mode: u32,
     weight: u32,
-    cell_start: i32,
+    _unused: u32,
     inverse: vec4<i32>,
     center: vec2<i32>,
     cell: vec2<i32>,
@@ -138,7 +138,7 @@ fn affine_sprite(@builtin(global_invocation_id) id: vec3<u32>) {
     let spot = (across + op.cell) >> vec2(1u);
     if any(spot < vec2(0)) || any(spot >= op.cell) { return; }
     let i = at(id);
-    let s = source[spot.y * op.source_stride + spot.x + op.cell_start];
+    let s = source[spot.y * op.source_stride + spot.x];
     canvas[i] = blend(canvas[i], s);
 }
 

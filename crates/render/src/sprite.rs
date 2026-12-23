@@ -6,7 +6,7 @@ use std::cmp::Ordering;
 
 use crate::bands::in_bands;
 use crate::blend::blend_premultiplied;
-use crate::surface::MAX_SIDE;
+use crate::surface::size_fits;
 use crate::tag::parse_rectangle;
 use crate::{Animation, BlendMode, DecodedImage, LoopMode, Rect, Surface, Transparency};
 
@@ -67,7 +67,7 @@ impl Sprite {
     /// or its size is unusable.
     pub fn rectangle(name: &[u8], animation: Animation, now: u64) -> Option<Self> {
         let (w, h, colors) = parse_rectangle(name)?;
-        if w == 0 || h == 0 || w > MAX_SIDE || h > MAX_SIDE {
+        if w == 0 || h == 0 || !size_fits(w, h) {
             return None;
         }
         let mut image = Surface::new(w, h, 0);
@@ -214,22 +214,29 @@ impl Sprite {
             None => SpriteBlend::Mode(BlendMode::Normal),
             Some(affine) => SpriteBlend::Mode(affine.blend),
         };
-        let place = match self.affine {
+        let (start, place) = match self.affine {
             None => {
                 let place = Rect::new(self.x, self.y, self.width() as i32, self.height() as i32);
                 // If the width is not a multiple of the cell count, cells start at the exact
                 // fraction here but not below. ONScripter does the same.
-                let start = (self.image.width() * self.cell / self.cells()) as i32;
+                let cells = u64::from(self.cells());
+                let start = u64::from(self.image.width()) * u64::from(self.cell) / cells;
+                let start = start as i32;
                 let area = place.intersect(clip)?;
-                Place::Straight {
+                let place = Place::Straight {
                     area,
                     source: [area.x - self.x + start, area.y - self.y],
-                }
+                };
+                (start, place)
             }
-            Some(affine) => Place::Affine(self.affine_area(clip, affine)?),
+            Some(affine) => {
+                let place = Place::Affine(self.affine_area(clip, affine)?);
+                (self.cell_start(), place)
+            }
         };
         Some(Pixels {
             image: &self.image,
+            cell: Rect::new(start, 0, self.width() as i32, self.height() as i32),
             blend,
             opacity: u32::from(self.opacity) + 1,
             place,
@@ -384,6 +391,8 @@ fn within(a: i64, low: i64, high: i64) -> (i64, i64) {
 #[derive(Debug, Clone)]
 pub struct Pixels<'a> {
     pub image: &'a Surface,
+    /// The part of the image that is shown.
+    pub cell: Rect,
     pub blend: SpriteBlend,
     /// From 1 to 256.
     pub opacity: u32,
@@ -660,7 +669,7 @@ mod tests {
         let s = Sprite::rectangle(b">3,1,#ff0000#0000ff", cells(1), 0).unwrap();
         assert_eq!(drawn(&s, 3, 1), [RED, BLUE, BLUE]);
         assert!(Sprite::rectangle(b">0,5,#ff0000", cells(1), 0).is_none());
-        assert!(Sprite::rectangle(b">99999,5,#ff0000", cells(1), 0).is_none());
+        assert!(Sprite::rectangle(b">300000,5,#ff0000", cells(1), 0).is_none());
     }
 
     #[test]

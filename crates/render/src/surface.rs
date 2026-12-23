@@ -7,9 +7,16 @@ use std::{
 
 use crate::{Rect, bands::in_bands};
 
-/// The largest width or height accepted, to bound memory use on hostile input.
-/// Long enough for scrolling pictures: Umineko Saku has one of 1280x19200.
-pub(crate) const MAX_SIDE: u32 = 32_768;
+/// The largest width or height accepted, to keep sums of positions small. Games put the frames
+/// of an animation side by side: a version of *Mangekyou 5* has pictures of 152320x720.
+const MAX_SIDE: u32 = 1 << 18;
+/// The most pixels accepted, to bound memory use on hostile input. This is 1 GiB.
+const MAX_PIXELS: u64 = 1 << 28;
+
+/// Whether a surface can have this size.
+pub(crate) fn size_fits(width: u32, height: u32) -> bool {
+    width <= MAX_SIDE && height <= MAX_SIDE && u64::from(width) * u64::from(height) <= MAX_PIXELS
+}
 
 /// An opaque pixel.
 pub const fn rgb(r: u8, g: u8, b: u8) -> u32 {
@@ -55,9 +62,10 @@ impl Hash for SurfaceKey {
 
 impl Surface {
     /// # Panics
-    /// If a side is longer than 32,768 pixels. Check sizes that come from game data first.
+    /// If a side is longer than 262,144 pixels or the whole surface takes more than 1 GiB.
+    /// Check sizes that come from game data first.
     pub fn new(width: u32, height: u32, fill: u32) -> Self {
-        assert!(width <= MAX_SIDE && height <= MAX_SIDE, "surface too large");
+        assert!(size_fits(width, height), "surface too large");
         Self {
             width,
             height,
@@ -67,9 +75,7 @@ impl Surface {
 
     /// `None` if the pixel count does not match or a side is too long.
     pub fn from_pixels(width: u32, height: u32, pixels: Vec<u32>) -> Option<Self> {
-        let fits = width <= MAX_SIDE
-            && height <= MAX_SIDE
-            && pixels.len() == width as usize * height as usize;
+        let fits = size_fits(width, height) && pixels.len() == width as usize * height as usize;
         fits.then_some(Self {
             width,
             height,
@@ -223,5 +229,7 @@ mod tests {
     fn size_checks() {
         assert!(Surface::from_pixels(2, 2, vec![0; 3]).is_none());
         assert!(Surface::from_pixels(MAX_SIDE + 1, 0, vec![]).is_none());
+        assert!(size_fits(16_384, 16_384) && size_fits(152_320, 720));
+        assert!(!size_fits(16_385, 16_384) && !size_fits(MAX_SIDE, MAX_SIDE));
     }
 }

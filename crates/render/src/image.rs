@@ -3,10 +3,10 @@
 use std::fmt;
 use std::io::Cursor;
 
-use ::image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits};
+use ::image::{ColorType, DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits};
 
 use crate::Surface;
-use crate::surface::{MAX_SIDE, rgb};
+use crate::surface::{rgb, size_fits};
 
 #[derive(Debug, Clone)]
 pub struct DecodedImage {
@@ -52,14 +52,12 @@ pub fn decode_image(data: &[u8]) -> Result<DecodedImage, ImageError> {
     }
 
     let mut limits = Limits::default();
-    limits.max_image_width = Some(MAX_SIDE);
-    limits.max_image_height = Some(MAX_SIDE);
     limits.max_alloc = Some(1 << 30);
     reader.limits(limits.clone());
     let mut decoder = reader.into_decoder().map_err(decode_error)?;
 
     let (width, height) = decoder.dimensions();
-    if !(1..=MAX_SIDE).contains(&width) || !(1..=MAX_SIDE).contains(&height) {
+    if width == 0 || height == 0 || !size_fits(width, height) {
         return Err(fail(format!(
             "image size {width}x{height} is not supported"
         )));
@@ -68,27 +66,22 @@ pub fn decode_image(data: &[u8]) -> Result<DecodedImage, ImageError> {
         .reserve(decoder.total_bytes())
         .map_err(decode_error)?;
     decoder.set_limits(limits).map_err(decode_error)?;
-    let image = DynamicImage::from_decoder(decoder).map_err(decode_error)?;
+    let color = decoder.color_type();
+    let mut pixels = read_pixels(decoder, width as usize * height as usize)?;
 
     let (bmp_alpha, palette) = match format {
         ImageFormat::Bmp => bmp_info(data),
         _ => (false, Vec::new()),
     };
-    let rgba = image.into_rgba8();
-    let raw = rgba.as_raw();
     let has_alpha = match format {
         ImageFormat::Bmp => bmp_alpha,
         ImageFormat::Png => true,
-        ImageFormat::Gif => raw.chunks_exact(4).any(|px| px[3] != 0xff),
+        ImageFormat::Gif => pixels.iter().any(|p| p >> 24 != 0xff),
         _ => false,
     };
-    let pixels = raw
-        .chunks_exact(4)
-        .map(|px| {
-            let alpha = if has_alpha { px[3] } else { 0xff };
-            u32::from_be_bytes([alpha, px[0], px[1], px[2]])
-        })
-        .collect();
+    if !has_alpha && color.has_alpha() {
+        pixels.iter_mut().for_each(|p| *p |= 0xff00_0000);
+    }
     let surface = Surface::from_pixels(width, height, pixels)
         .ok_or_else(|| fail("decoded pixels do not match the image size"))?;
     Ok(DecodedImage {
@@ -96,6 +89,40 @@ pub fn decode_image(data: &[u8]) -> Result<DecodedImage, ImageError> {
         has_alpha,
         palette,
     })
+}
+
+/// Decodes to `0xAARRGGBB`. The usual formats are decoded in place, because long animations
+/// take hundreds of megabytes.
+fn read_pixels(decoder: impl ImageDecoder, count: usize) -> Result<Vec<u32>, ImageError> {
+    let mut pixels = vec![0u32; count];
+    let bytes: &mut [u8] = bytemuck::cast_slice_mut(&mut pixels);
+    match decoder.color_type() {
+        ColorType::Rgba8 => {
+            decoder.read_image(bytes).map_err(decode_error)?;
+            for pixel in &mut pixels {
+                let [r, g, b, a] = pixel.to_ne_bytes();
+                *pixel = u32::from_be_bytes([a, r, g, b]);
+            }
+        }
+        ColorType::Rgb8 => {
+            decoder
+                .read_image(&mut bytes[..count * 3])
+                .map_err(decode_error)?;
+            // From the end, so that nothing is overwritten before it is read.
+            for i in (0..count).rev() {
+                let [r, g, b] = [bytes[i * 3], bytes[i * 3 + 1], bytes[i * 3 + 2]];
+                bytes[i * 4..][..4].copy_from_slice(&rgb(r, g, b).to_ne_bytes());
+            }
+        }
+        _ => {
+            let image = DynamicImage::from_decoder(decoder).map_err(decode_error)?;
+            for (pixel, rgba) in pixels.iter_mut().zip(image.into_rgba8().pixels()) {
+                let [r, g, b, a] = rgba.0;
+                *pixel = u32::from_be_bytes([a, r, g, b]);
+            }
+        }
+    }
+    Ok(pixels)
 }
 
 /// The alpha flag and palette, read from the BMP header because the decoder does not report them.

@@ -9,7 +9,7 @@ use std::{
 };
 
 use bytemuck::{Pod, Zeroable};
-use nscript_render::{Surface, SurfaceKey};
+use nscript_render::{Rect, Surface, SurfaceKey};
 use wgpu::util::{BufferInitDescriptor, DeviceExt};
 
 /// Commands collected before they are sent to the card.
@@ -54,7 +54,8 @@ pub(crate) struct Inner {
     unused: wgpu::Buffer,
     max_image: u64,
     pending: RefCell<Vec<Pending>>,
-    images: RefCell<HashMap<SurfaceKey, Image>>,
+    /// By picture, first column and width.
+    images: RefCell<HashMap<(SurfaceKey, i32, i32), Image>>,
     /// Counts the times that commands were sent.
     round: Cell<u64>,
 }
@@ -105,7 +106,7 @@ pub(crate) struct Op {
     pub color: u32,
     pub mode: u32,
     pub weight: u32,
-    pub cell_start: i32,
+    pub _unused: u32,
     pub inverse: [i32; 4],
     pub center: [i32; 2],
     pub cell: [i32; 2],
@@ -284,17 +285,31 @@ impl Gpu {
         })
     }
 
-    /// The pixels of a picture on the card, or `None` if it is too large.
-    pub(crate) fn image(&self, surface: &Surface) -> Option<wgpu::Buffer> {
-        let data: &[u8] = bytemuck::cast_slice(surface.pixels());
-        if data.is_empty() || data.len() as u64 > self.0.max_image {
+    /// Some columns of a picture on the card, or `None` if they are too large. Animations are
+    /// uploaded one cell at a time this way.
+    pub(crate) fn image(&self, surface: &Surface, part: Rect) -> Option<wgpu::Buffer> {
+        let part = part.intersect(surface.rect())?;
+        let size = part.w as u64 * surface.height() as u64 * 4;
+        if size > self.0.max_image {
             return None;
         }
         let mut images = self.0.images.borrow_mut();
-        let image = images.entry(surface.key()).or_insert_with(|| Image {
-            buffer: self.buffer(data),
-            last_used: 0,
-        });
+        let image = images
+            .entry((surface.key(), part.x, part.w))
+            .or_insert_with(|| {
+                let buffer = if part.w == surface.rect().w {
+                    self.buffer(bytemuck::cast_slice(surface.pixels()))
+                } else {
+                    let rows = surface.pixels().chunks_exact(surface.width() as usize);
+                    let cell = rows.flat_map(|row| &row[part.x as usize..][..part.w as usize]);
+                    let cell: Vec<u32> = cell.copied().collect();
+                    self.buffer(bytemuck::cast_slice(&cell))
+                };
+                Image {
+                    buffer,
+                    last_used: 0,
+                }
+            });
         image.last_used = self.0.round.get();
         Some(image.buffer.clone())
     }
@@ -382,7 +397,7 @@ impl Gpu {
         let round = self.0.round.get();
         self.0.round.set(round + 1);
         let mut images = self.0.images.borrow_mut();
-        images.retain(|key, _| key.is_alive());
+        images.retain(|(key, ..), _| key.is_alive());
         let mut bytes: u64 = images.values().map(|i| i.buffer.size()).sum();
         if bytes <= MAX_IMAGE_BYTES {
             return;

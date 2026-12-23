@@ -112,7 +112,7 @@ impl GpuCanvas {
     }
 
     fn draw_pixels(&self, pixels: &Pixels<'_>) -> Option<()> {
-        let image = self.gpu.image(pixels.image)?;
+        let image = self.gpu.image(pixels.image, pixels.cell)?;
         let mode = match pixels.blend {
             SpriteBlend::Mode(BlendMode::Normal) => 0,
             SpriteBlend::Mode(BlendMode::Add) => 1,
@@ -120,7 +120,7 @@ impl GpuCanvas {
             SpriteBlend::Premultiplied => 3,
         };
         let op = Op {
-            source_stride: pixels.image.width() as i32,
+            source_stride: pixels.cell.w,
             mode,
             weight: pixels.opacity,
             ..Op::default()
@@ -132,7 +132,7 @@ impl GpuCanvas {
         match &pixels.place {
             Place::Straight { area, source } => {
                 let op = Op {
-                    source_start: *source,
+                    source_start: [source[0] - pixels.cell.x, source[1]],
                     area: [area.x, area.y, area.w, area.h],
                     stride: self.stride as i32,
                     ..op
@@ -145,7 +145,6 @@ impl GpuCanvas {
                     inverse: affine_inverse(area, place)?,
                     center: area.center,
                     cell: area.cell.map(|n| n as i32),
-                    cell_start: area.cell_start as i32,
                     area: [place.x, place.y, place.w, place.h],
                     stride: self.stride as i32,
                     ..op
@@ -239,7 +238,7 @@ impl Canvas for GpuCanvas {
         if src.pixels().is_empty() {
             return;
         }
-        match self.gpu.image(src) {
+        match self.gpu.image(src, src.rect()) {
             Some(image) => self.copy_buffer(&image, src.rect(), src.width(), area, x, y, clip),
             // `from_surface` would end up here again if not even the canvas fitted.
             None if src.rect() == self.rect() => {}
@@ -281,7 +280,7 @@ impl Canvas for GpuCanvas {
         match weight {
             Weight::Even(value) => op.weight = value.into(),
             Weight::Mask { mask, value, sharp } => {
-                image = self.gpu.image(mask);
+                image = self.gpu.image(mask, mask.rect());
                 if image.is_none() {
                     let (from, to) = (from.read(), to.read());
                     return self.in_memory(|s| s.mix(&from, &to, area, weight));
