@@ -4,7 +4,7 @@ A new engine, written in Rust, for running NScripter and ONScripter games. The a
 support the features of the original NScripter and of the relevant ONScripter branches,
 with each variant handled as a profile over one shared core.
 
-**Status:** early. Nine real games start and play for their first few hundred screens, with
+**Status:** early. Nine real games start and play through their first scenes, with
 pictures, text, choices, effects, movies, sound commands, saves and the right-click menu. No
 game has been played to its end yet. Lua scripts, movies other than MPEG-1 and typing text
 into a game do not work yet.
