@@ -6,34 +6,36 @@
 use crate::error::{Error, Result};
 
 pub(super) struct BitReader<'a> {
+    /// What has not been moved to `window` yet.
     data: &'a [u8],
-    pos: usize,
-    mask: u8,
+    /// The next bits, at the top.
+    window: u64,
+    available: u32,
 }
 
 impl<'a> BitReader<'a> {
     pub(super) fn new(data: &'a [u8]) -> Self {
         Self {
             data,
-            pos: 0,
-            mask: 0x80,
+            window: 0,
+            available: 0,
         }
     }
 
     /// Reads `n` bits, at most 8.
     pub(super) fn read(&mut self, n: u32) -> Result<u8> {
         debug_assert!(n <= 8);
-        let mut x = 0;
-        for _ in 0..n {
-            let byte = *self.data.get(self.pos).ok_or(Error::UnexpectedEof)?;
-            x = (x << 1) | u8::from(byte & self.mask != 0);
-            self.mask >>= 1;
-            if self.mask == 0 {
-                self.mask = 0x80;
-                self.pos += 1;
-            }
+        while self.available < n {
+            let (&byte, rest) = self.data.split_first().ok_or(Error::UnexpectedEof)?;
+            self.data = rest;
+            self.window |= u64::from(byte) << (56 - self.available);
+            self.available += 8;
         }
-        Ok(x)
+        // Two shifts, because one by 64 is not allowed.
+        let bits = (self.window >> 1 >> (63 - n)) as u8;
+        self.window <<= n;
+        self.available -= n;
+        Ok(bits)
     }
 }
 

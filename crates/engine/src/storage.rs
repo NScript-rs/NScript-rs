@@ -6,6 +6,7 @@ use std::{collections::HashMap, fs, io, path::PathBuf};
 
 use chrono::{DateTime, Datelike, Local, Timelike};
 use nscript_formats::GameDir;
+use nscript_render::{DecodedImage, decode_image};
 use nscript_script::Encoding;
 
 use crate::{Assets, game::codec};
@@ -119,6 +120,78 @@ impl Storage for Folder {
 pub(crate) struct Files {
     pub assets: Box<dyn Assets>,
     pub storage: Box<dyn Storage>,
+    images: ImageCache,
+}
+
+impl Files {
+    pub fn new(assets: Box<dyn Assets>) -> Self {
+        Self {
+            assets,
+            storage: Box::<MemoryStorage>::default(),
+            images: ImageCache::default(),
+        }
+    }
+
+    /// Writes one of the game's own files.
+    pub fn write(&mut self, name: &[u8], data: &[u8]) -> io::Result<()> {
+        // It may be an image, such as a picture of the screen.
+        self.images.clear();
+        self.storage.write(name, data)
+    }
+
+    pub fn image(&mut self, name: &[u8]) -> Option<DecodedImage> {
+        if let Some(image) = self.images.get(name) {
+            return Some(image);
+        }
+        let image = decode_image(&self.read(name)?).ok()?;
+        self.images.keep(name, &image);
+        Some(image)
+    }
+}
+
+/// Images that were used lately, because games often load the same ones again.
+#[derive(Default)]
+struct ImageCache {
+    images: HashMap<Vec<u8>, (u64, DecodedImage)>,
+    pixels: usize,
+    uses: u64,
+}
+
+impl ImageCache {
+    /// 96 MB.
+    const MAX_PIXELS: usize = 24 << 20;
+
+    fn clear(&mut self) {
+        self.images.clear();
+        self.pixels = 0;
+    }
+
+    fn get(&mut self, name: &[u8]) -> Option<DecodedImage> {
+        self.uses += 1;
+        let (last_use, image) = self.images.get_mut(name)?;
+        *last_use = self.uses;
+        Some(image.clone())
+    }
+
+    fn keep(&mut self, name: &[u8], image: &DecodedImage) {
+        let size = image.surface.pixels().len();
+        // A very large image would push out all others.
+        if size > Self::MAX_PIXELS / 4 {
+            return;
+        }
+        self.pixels += size;
+        while self.pixels > Self::MAX_PIXELS {
+            let oldest = self.images.iter().min_by_key(|(_, (last_use, _))| last_use);
+            let Some(name) = oldest.map(|(name, _)| name.clone()) else {
+                break;
+            };
+            if let Some((_, old)) = self.images.remove(&name) {
+                self.pixels -= old.surface.pixels().len();
+            }
+        }
+        self.images
+            .insert(name.to_vec(), (self.uses, image.clone()));
+    }
 }
 
 impl Assets for Files {

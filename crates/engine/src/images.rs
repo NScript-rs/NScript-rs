@@ -3,14 +3,14 @@
 //! Loading the images that commands name.
 
 use nscript_render::{
-    Animation, DecodedImage, LoopMode, Sprite, Surface, TextTag, Transparency, decode_image,
-    parse_tag, resize, rgb,
+    Animation, DecodedImage, LoopMode, Sprite, Surface, TextTag, Transparency, parse_tag, resize,
+    rgb,
 };
 use nscript_script::Encoding;
 use nscript_text::TextWindow;
 use nscript_vm::Vm;
 
-use crate::Assets;
+use crate::storage::Files;
 
 /// Loads an image string such as `":a/3,200,0;x.png"`. `None` if the file is missing or
 /// damaged. `text` draws the ones that are made of text.
@@ -18,7 +18,7 @@ pub(crate) fn load_sprite(
     name: &[u8],
     default: &Transparency,
     vm: &mut Vm,
-    assets: &mut dyn Assets,
+    assets: &mut Files,
     text: &mut TextWindow,
     now: u64,
 ) -> Option<Sprite> {
@@ -79,7 +79,7 @@ pub(crate) fn load_sprite(
 }
 
 /// The picture behind everything: a file, a colour name or `#RRGGBB`. A file is centred.
-pub(crate) fn load_background(name: &[u8], vm: &mut Vm, assets: &mut dyn Assets) -> Surface {
+pub(crate) fn load_background(name: &[u8], vm: &mut Vm, assets: &mut Files) -> Surface {
     let (width, height) = (vm.header().width, vm.header().height);
     let plain = |color| Surface::new(width, height, color);
     match name {
@@ -119,14 +119,10 @@ pub(crate) fn load_background(name: &[u8], vm: &mut Vm, assets: &mut dyn Assets)
     screen
 }
 
-pub(crate) fn load_image(
-    name: &[u8],
-    vm: &mut Vm,
-    assets: &mut dyn Assets,
-) -> Option<DecodedImage> {
-    let data = assets.read(name)?;
+pub(crate) fn load_image(name: &[u8], vm: &mut Vm, assets: &mut Files) -> Option<DecodedImage> {
+    let image = assets.image(name)?;
     vm.memory_mut().log_file(name);
-    decode_image(&data).ok()
+    Some(image)
 }
 
 fn mirror(image: &mut Surface) {

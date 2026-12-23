@@ -11,7 +11,7 @@ use nscript_text::{Font, TextWindow};
 use nscript_vm::{Error, Event, Result, Vm};
 
 use crate::{
-    Assets, Input, Key, MemoryStorage, Storage,
+    Assets, Input, Key, Storage,
     buttons::{Buttons, Control, Look, parse_control},
     drawing::Drawing,
     effect::{Effect, Effects, Running},
@@ -221,10 +221,7 @@ impl Engine {
             menu_settings: MenuSettings::new(&vm),
             text_settings: TextSettings::new(&vm),
             vm,
-            files: Files {
-                assets,
-                storage: Box::new(MemoryStorage::default()),
-            },
+            files: Files::new(assets),
             saving: Saving::default(),
             extras: Extras::default(),
             drawing: Drawing::default(),

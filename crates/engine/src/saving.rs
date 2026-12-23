@@ -259,7 +259,7 @@ impl Engine {
     }
 
     pub(crate) fn write_file(&mut self, name: &[u8], data: &[u8]) -> bool {
-        let result = self.files.storage.write(name, data);
+        let result = self.files.write(name, data);
         if let Err(e) = &result {
             let name = self.decode(name);
             self.requests
