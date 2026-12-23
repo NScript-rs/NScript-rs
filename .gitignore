@@ -1,0 +1,4 @@
+/target
+# Never commit game data
+/games
+/samples
