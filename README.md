@@ -19,6 +19,7 @@ in several real games. The right-click menu does not yet.
 | `crates/gpu` | The same drawing on a graphics card with wgpu, and window output. |
 | `crates/text` | Fonts, line breaking, ruby and the waits inside text. |
 | `crates/audio` | Sound decoding and mixing. |
+| `crates/video` | MPEG-1 movies. |
 | `crates/saves` | Reads and writes the save files of the original engines. |
 | `crates/player` | The `nscript` program: a window and an audio device around the engine. |
 

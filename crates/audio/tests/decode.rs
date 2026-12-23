@@ -2,6 +2,8 @@
 
 use nscript_audio::{Frame, MidiPlayer, SoundBank, SoundError, Source, decode};
 
+/// The same tone as layer II.
+const MP2: &[u8] = include_bytes!("data/sine.mp2");
 const OGG: &[u8] = include_bytes!("data/sine.ogg");
 const MP3: &[u8] = include_bytes!("data/sine.mp3");
 const MP3_WAV: &[u8] = include_bytes!("data/sine_mp3.wav");
@@ -156,6 +158,18 @@ fn compressed_formats() {
 }
 
 #[test]
+fn layer_two() {
+    let frames = read_all(&mut *sound(MP2, 22050));
+    // Whole frames of 1152, with nothing that says how much is padding.
+    assert!(frames.len() >= FIXTURE_FRAMES && frames.len() < FIXTURE_FRAMES + 2304);
+    assert_eq!(frames.len() % 1152, 0);
+    let loudest = frames.iter().map(|f| f[0].abs()).fold(0.0, f32::max);
+    assert!((0.05..0.7).contains(&loudest), "{loudest}");
+    let junk = [&[0x55; 3000][..], MP2].concat();
+    assert_eq!(read_all(&mut *sound(&junk, 22050)), frames);
+}
+
+#[test]
 fn mp3_after_junk_and_tags() {
     let expected = read_all(&mut *sound(MP3, 22050));
     let junk = [&[0x55; 3000][..], MP3].concat();
@@ -206,7 +220,7 @@ fn check_source(mut make: impl FnMut() -> Box<dyn Source>, rate: u32) {
 
 #[test]
 fn reading_and_seeking() {
-    for file in [ramp().as_slice(), OGG, MP3, MP3_WAV] {
+    for file in [ramp().as_slice(), OGG, MP2, MP3, MP3_WAV] {
         for rate in [22050, 48000] {
             check_source(|| sound(file, rate), rate);
         }
@@ -295,10 +309,11 @@ fn try_damaged(data: Vec<u8>) {
     }
 }
 
-fn damage_files() -> [Vec<u8>; 6] {
+fn damage_files() -> [Vec<u8>; 7] {
     let adpcm: Vec<u8> = (0..600u32).map(|i| (i % 7) as u8).collect();
     [
         OGG.to_vec(),
+        MP2.to_vec(),
         MP3.to_vec(),
         MP3_WAV.to_vec(),
         ramp()[..600].to_vec(),

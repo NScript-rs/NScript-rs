@@ -1267,6 +1267,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "nscript-video"
+version = "0.1.0"
+dependencies = [
+ "nscript-audio",
+ "nscript-render",
+]
+
+[[package]]
 name = "nscript-vm"
 version = "0.1.0"
 dependencies = [

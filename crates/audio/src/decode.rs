@@ -61,7 +61,7 @@ pub fn decode(data: Vec<u8>, rate: u32) -> Result<Box<dyn Source>, SoundError> {
         boxed(Stream::new(Input::ogg(&data)?)?, rate)
     } else {
         let len = data.len();
-        mp3(data, 0, len, rate)
+        mpeg_audio(data, 0, len, rate)
     }
 }
 
@@ -216,7 +216,7 @@ fn wave(data: Vec<u8>, rate: u32) -> Result<Box<dyn Source>, SoundError> {
         } else {
             data.len()
         };
-        return mp3(data, start, end, rate);
+        return mpeg_audio(data, start, end, rate);
     }
     if tag == 0xfffe {
         tag = word(24);
@@ -496,23 +496,29 @@ fn ima_block(bytes: &[u8], channels: usize, out: &mut Vec<Frame>) {
     push_frames(&samples, channels, out);
 }
 
-// MP3 and Vorbis, decoded by symphonia.
+// MPEG audio and Vorbis, decoded by symphonia.
 
-/// The length of an MPEG layer III frame with this header, if it is one.
-fn mp3_frame_len(header: u32) -> Option<usize> {
+/// The length of an MPEG layer II or III frame with this header, if it is one.
+fn mpeg_frame_len(header: u32) -> Option<usize> {
     let version = (header >> 19) & 3;
     let bitrate = ((header >> 12) & 15) as usize;
     let rate = ((header >> 10) & 3) as usize;
+    // 1 is layer III (MP3) and 2 is layer II (MP2).
+    let layer = (header >> 17) & 3;
     let valid = header >> 21 == 0x7ff
         && version != 1
-        && (header >> 17) & 3 == 1
+        && (layer == 1 || layer == 2)
         && (1..15).contains(&bitrate)
         && rate < 3;
     if !valid {
         return None;
     }
     let first = version == 3;
-    let kbps: [usize; 14] = if first {
+    let kbps: [usize; 14] = if first && layer == 2 {
+        [
+            32, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384,
+        ]
+    } else if first {
         [
             32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320,
         ]
@@ -525,12 +531,12 @@ fn mp3_frame_len(header: u32) -> Option<usize> {
         _ => 2,
     };
     let hz = [44100, 48000, 32000][rate] >> shift;
-    let slots = if first { 144_000 } else { 72_000 };
+    let slots = if first || layer == 2 { 144_000 } else { 72_000 };
     Some(slots * kbps[bitrate - 1] / hz + ((header >> 9) & 1) as usize)
 }
 
 /// Finds the first frame: one that is followed by a matching frame or by the end.
-fn find_mp3(data: &[u8]) -> Option<usize> {
+fn find_mpeg(data: &[u8]) -> Option<usize> {
     let header = |at: usize| {
         data.get(at..at + 4)
             .and_then(|b| b.try_into().ok())
@@ -557,24 +563,29 @@ fn find_mp3(data: &[u8]) -> Option<usize> {
         let Some(first) = header(start) else {
             return false;
         };
-        let Some(len) = mp3_frame_len(first) else {
+        let Some(len) = mpeg_frame_len(first) else {
             return false;
         };
         let end = start + len;
         match header(end) {
             Some(next) => {
                 data[end..].starts_with(b"TAG")
-                    || mp3_frame_len(next).is_some() && kind(next) == kind(first)
+                    || mpeg_frame_len(next).is_some() && kind(next) == kind(first)
             }
             None => end <= data.len(),
         }
     })
 }
 
-/// Decodes `data[start..end]` as MP3.
-fn mp3(data: Vec<u8>, start: usize, end: usize, rate: u32) -> Result<Box<dyn Source>, SoundError> {
-    let first = find_mp3(&data[start..end]).ok_or(SoundError::Unknown)?;
-    let input = Input::Mp3 {
+/// Decodes `data[start..end]` as MP3 or MP2.
+fn mpeg_audio(
+    data: Vec<u8>,
+    start: usize,
+    end: usize,
+    rate: u32,
+) -> Result<Box<dyn Source>, SoundError> {
+    let first = find_mpeg(&data[start..end]).ok_or(SoundError::Unknown)?;
+    let input = Input::Mpeg {
         data: Arc::new(data),
         start: start + first,
         end,
@@ -761,7 +772,7 @@ fn packet(data: &[u8]) -> Packet {
 
 /// Where the compressed packets come from.
 enum Input {
-    Mp3 {
+    Mpeg {
         data: Arc<Vec<u8>>,
         start: usize,
         end: usize,
@@ -814,7 +825,7 @@ struct Playing {
 
 fn open(input: &Input) -> Result<Playing, SoundError> {
     let (reader, decoder) = match input {
-        Input::Mp3 { data, start, end } => {
+        Input::Mpeg { data, start, end } => {
             let bytes = Bytes {
                 data: Arc::clone(data),
                 start: *start,
@@ -914,7 +925,7 @@ impl Stream {
                     playing.next_packet += 1;
                     next.map(|data| packet(data))
                 }
-                (None, Input::Mp3 { .. }) => None,
+                (None, Input::Mpeg { .. }) => None,
             };
             let Some(next) = next else { break };
             let audio = match playing.decoder.decode(&next) {
