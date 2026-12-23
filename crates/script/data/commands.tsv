@@ -1,0 +1,744 @@
+# name	block	engines	category	shape   See src/shape.rs for the shape notation.
+_chkval_	-	lons		?
+_testcmd_s	-	lons		?
+abgm_prop	-	ru		int,[int,[int,[int]]]
+abssetcursor	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Cursor	int,str,int,int
+accept_choice	-	ru		ivar
+accept_choice_next_index	-	ru		int
+accept_choice_vector_size	-	ru		int
+ach_prop	-	ru		int,[int,[int,[int,[int]]]]
+add	B	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Variable Manipulation/Calculations	ivar,int | svar,str
+add_filter	-	onslaught		int,[int/color,str]
+add_overall_filter	-	onslaught		int,[int/color,str]
+addkinsoku	D	nscr,ogapee,insani,en,ru,jh,yuri,zero	Text Display	str,str
+addnsadir	B	nscr,en,ru	Plugins/Archives	str
+agpt	-	ru		{none quakexmul quakexamp quakexcycle quakeymul quakeyamp quakeycycle onionalpha onionscale extension blur xpos ypos centrex centrey warp_spd warp_wave warp_amp},[int,[int,[int,[int]]]]
+allsp2hide	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,lons	Extended Sprites	-
+allsp2resume	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,lons	Extended Sprites	-
+allsphide	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Image Display	-
+allspresume	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Image Display	-
+amsp	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Image Display	int,int,int,[int]
+amsp2	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,lons	Extended Sprites	int,int,int,int,int,int,[int]
+api_compat	-	ru		ivar,int,int,int
+arc	D	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Plugins/Archives	str
+aspritesetpt	-	ru		{none xpos ypos alpha blur breakupdir breakup pixelate warp_spd warp_wave warp_amp centrex centrey scalex scaley rot flip},int,[int,[int,[int]]]
+aspt	-	ru		{none xpos ypos alpha darken_r darken_g darken_b scalex scaley rot blur breakupdir breakup quakexmul quakexamp quakexcycle quakeymul quakeyamp quakeycycle warp_spd warp_wave warp_amp scroll_h scroll_w scroll_y scroll_x flip},int,[int,[int,[int]]]
+aspt2	-	ru		{none xpos ypos alpha darken_r darken_g darken_b scalex scaley rot blur breakupdir breakup quakexmul quakexamp quakexcycle quakeymul quakeyamp quakeycycle warp_spd warp_wave warp_amp scroll_h scroll_w scroll_y scroll_x flip},int,[int,[int,[int]]]
+async_cache_img	-	ru		int,str,[int]
+async_cache_snd	-	ru		int,str,[int]
+async_effect	-	onslaught		int,[int]
+atoi	B	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Variable Manipulation/Calculations	ivar,str
+atomic	-	ru		int
+autoclick	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Click Wait	int
+automode	D	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Special Mode Settings	-
+automode_time	D	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Special Mode Settings	int
+autosaveoff	D	nscr,ogapee,insani,en,jh,yuri,zero,lons	Save/Load	-
+avi	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Movie Playback	str,int
+backup_disable	-	ru		str,[str]...
+bar	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Character/Number/Bar Display	int,int,int,int,int,int,int,color
+barclear	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Character/Number/Bar Display	-
+base_resolution	-	onslaught		int,int
+bclear	P	nscr,ogapee,insani,jh,yuri,zero	New Button Processing	-
+bcursor	P	nscr,ogapee,insani,jh,yuri,zero	New Button Processing	-
+bdef	P	nscr,ogapee,insani,jh,yuri,zero	New Button Processing	str
+bdown	P	nscr,ogapee,insani,jh,yuri,zero	New Button Processing	-
+bexec	P	nscr,ogapee,insani,jh,yuri,zero	New Button Processing	svar,[ivar]
+bg	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Image Display	{black white},effect | color,effect | str,effect
+bgalia	D	nscr	Image Display	int,int,int,int
+bgcopy	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Image Display	-
+bgcpy	-	ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught		-
+bgm	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Music/SFX Playback	str
+bgm_wait	-	ru		-
+bgmdownmode	B	nscr,insani,en,ru	Music/SFX Playback	int
+bgmfadein	B	nscr,ogapee,insani,en,ru,jh,yuri,zero	Music/SFX Playback	int
+bgmfadeout	B	nscr,ogapee,insani,en,ru,jh,yuri,zero	Music/SFX Playback	int
+bgmonce	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Music/SFX Playback	str
+bgmstop	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Music/SFX Playback	-
+bgmvol	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Music/SFX Playback	int
+bidirect	-	pons,07th		int
+blend_mode	-	ru		{add sub mul nor},int | int
+blend_mode2	-	ru		{add sub mul nor},int | int
+blt	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Image Display	int,int,int,int,int,int,int,int
+blur	-	ru		int
+bmpcut	P	nscr	Development Support	str,int,int
+bold_font	-	ru		int,int
+bold_italic_font	-	ru		int,int
+border_padding	-	ru		int,[int]
+borderstyle	-	ru		int,[color,[int]] | int,int
+br	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Text Display	-
+br2	-	pons,07th		int
+break	B	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Conditionals/Loops	-
+bsp	P	nscr,ogapee,insani,jh,yuri,zero	New Button Processing	int,[str,str,str]
+btime	P	nscr,ogapee,insani,jh,yuri,zero	New Button Processing	int,[int]
+btn	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Image Buttons	int,int,int,int,int,int,int
+btnarea	P	nscr,en,ru	Button Extensions	int
+btnasync	-	ru		int
+btndef	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Image Buttons	{clear} | str
+btndown	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Button Extensions	int
+btnhover_d	-	ru		int
+btnnowindowerase	D	nscr,en,ru	Text Window	-
+btntime	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Image Buttons	int
+btntime2	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Image Buttons	int
+btnwait	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Image Buttons	ivar
+btnwait2	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Image Buttons	ivar
+btrans	P	nscr,ogapee,insani,jh,yuri,zero	New Button Processing	-
+bw2a	B	nscr	Development Support	str
+bw2a3	B	nscr	Development Support	str
+cache_img	-	ru		int,str,[int]
+cache_slot_img	-	ru		int,str,[int]
+cache_slot_snd	-	ru		int,str,[int]
+cache_snd	-	ru		int,str,[int]
+caption	B	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Console	str
+cdfadeout	D	nscr	Music/SFX Playback	int
+cell	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Image Display	int,int
+cell2	-	ru		int,int
+cellcheckexbtn	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Image Buttons	int,int,str
+cellcheckspbtn	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Image Buttons	int,int
+centerh	-	onslaught		int
+centerv	-	onslaught		int
+ch_wait	-	ru		int
+chainbmp	B	nscr	Development Support	str
+change_font	-	ru		int,[int]
+checkkey	P	nscr,ogapee,insani,en,ru,jh,yuri,zero	System Customization	ivar,str
+checkpage	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Log Mode Customization	ivar,int
+checksp	-	zero		ivar,int
+child_image	-	ru		int,int,[int]
+child_image2	-	ru		int,int,[int]
+child_image_detach	-	ru		int
+child_image_detach2	-	ru		int
+chkcdfile	D	nscr	Music/SFX Playback	str,str
+chkcdfile_ex	D	nscr	Music/SFX Playback	ivar,str
+chvol	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Music/SFX Playback	int,int
+cl	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Image Display	{l c r a},effect
+clear_cache_img	-	ru		int
+clear_cache_snd	-	ru		int
+clear_color	-	zero		color
+clearlog	-	ru		int,[int]
+click	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Click Wait	-
+clickpos	P	nscr	Miscellaneous	ivar,ivar
+clickskippage	D	nscr,en,ru	Click Wait	-
+clickstr	D	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Click Wait	str,int
+clickvoice	D	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Click Wait	str,str
+clock	-	onslaught		ivar
+cmp	B	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Conditionals/Loops	ivar,str,str
+color_mod	-	ru		{off sepia nega1 nega2},int | int,color
+color_mod2	-	ru		{off sepia nega1 nega2},int | int,color
+command_syntax_example	-	onslaught		!
+continue	-	zero		-
+cos	B	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Variable Manipulation/Calculations	ivar,int
+count_symbols	-	ru		ivar,str,str
+createdummy	D	nscr	Development Support	str
+csel	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	System Customization	<str,label>...
+cselbtn	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	System Customization	int,int,int,int
+cselgoto	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	System Customization	int
+csp	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Image Display	int
+csp2	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,lons	Extended Sprites	int
+csvclose	B	nscr,en	CSV File Manipulation	-
+csvdelete	B	en	CSV File Manipulation	-
+csveof	B	nscr,en	CSV File Manipulation	ivar
+csvopen	B	nscr,en	CSV File Manipulation	str,str
+csvread	B	nscr,en	CSV File Manipulation	var,[var]...
+csvwrite	B	nscr,en	CSV File Manipulation	str/int,[str/int]...
+custom_cursor	-	ru		str
+d	-	ru		!
+d2	-	ru		!
+d_add_ends	-	ru		int
+d_condition	-	ru		int,int
+d_continue	-	ru		-
+d_dispose	-	ru		-
+d_name	-	ru		str
+d_name_refresh	-	ru		-
+d_setvoicewait	-	ru		int
+date	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Data Acquisition	ivar,ivar,ivar
+date2	-	onslaught		ivar,ivar,ivar
+debug_string	-	ru		str
+debuglog	B	nscr,lons	Development Support	int
+debugtablegoto	-	pons,07th		int,[label]...
+dec	B	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Variable Manipulation/Calculations	ivar
+defaultfont	D	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Text Display	str
+defaultspeed	D	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Window Menubar	int,int,int
+defbgmvol	D	nscr,en,ru	Special Mode Settings	int
+definereset	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Game Start/End/Quit	-
+defmp3vol	D	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Special Mode Settings	int
+defsevol	D	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Special Mode Settings	int
+defsub	D	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	System Customization	name
+defvideovol	-	ru		int
+defvoicevol	D	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Special Mode Settings	int
+delay	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Wait/Timer	int
+delaygosub	-	lons		?
+deletemenu	D	nscr,zero	Window Menubar	-
+deletescreenshot	P	nscr,en,pons,07th,ru,jh,yuri,zero,onslaught	Screenshot	-
+dim	D	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Variable Manipulation/Calculations	!
+disablespeedbuttons	-	ru		-
+displayscreenshot	-	ru		int,int,int,int,int,int
+div	B	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Variable Manipulation/Calculations	ivar,int
+draw	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Demo Draw Commands	-
+drawbg	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Demo Draw Commands	-
+drawbg2	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Demo Draw Commands	int,int,int,int,int
+drawclear	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Demo Draw Commands	-
+drawend	-	ru		-
+drawfill	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Demo Draw Commands	int,int,int
+drawsp	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Demo Draw Commands	int,int,int,int,int
+drawsp2	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Demo Draw Commands	int,int,int,int,int,int,int,int
+drawsp3	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Demo Draw Commands	int,int,int,int,int,int,int,int,int
+drawtext	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Demo Draw Commands	-
+drop_cache_img	-	ru		{all},str | int,str
+dsound	D	nscr,en,ru	Music/SFX Playback	-
+dv	P	nscr	Music/SFX Playback	-
+dwave	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Music/SFX Playback	int,str
+dwaveload	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Music/SFX Playback	int,str
+dwaveloop	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Music/SFX Playback	int,str
+dwaveplay	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Music/SFX Playback	int
+dwaveplayloop	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Music/SFX Playback	int
+dwavestop	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Music/SFX Playback	int
+effect	D	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Visual Effects	int,int,[int,[str]]
+effectblank	D	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Visual Effects	int
+effectcut	D	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Visual Effects	-
+effectskip	P	nscr,en,ru,yuri,lons	Visual Effects	int
+elif	-	zero		!
+else	-	zero,lons		-
+elseif	-	zero		!
+enable_custom_cursors	-	ru		-
+enable_gradients	-	ru		int
+enable_lsp_gradients	-	ru		int
+enable_transitions	-	ru		int,[int]
+enable_transitions2	-	ru		int,[int]
+end	B	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Game Start/End/Quit	-
+endif	-	lons		-
+endroll	-	pons,07th		int,int,int,int,int,int,int,int,int,int,int
+enginereset	B	en	Game Start/End/Quit	-
+english	D	nscr,ogapee,insani,en,ru,jh,yuri,zero	Text Display	-
+erasetextbtn	P	nscr,en,ru	Text Buttons	-
+erasetextwindow	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Text Window	int
+error	-	ru		str
+errorsave	D	nscr,en,ru	Save/Load	-
+event_callback	-	ru		label
+exbtn	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Image Buttons	int,int,str
+exbtn_d	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Image Buttons	str
+exec_dll	B	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Plugins/Archives	str
+existspbtn	-	ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught		int,int,[int]
+fall	-	ru		{dims},int,int,int | {speed},int,[int] | {c_speed},int,int | {amount},int,int,[int,[int]] | {wind},int,int | {base},int,color,int,int,[int] | {base},int,str | {pause},int,int | {blend},int,str | {amps},int,str,str,str,[str,[str]] | {cover},int
+fchk	B	nscr	Conditionals/Loops	!
+fileexist	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Miscellaneous	ivar,str
+filelog	D	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	File Access Logs/Global Variables	-
+fileremove	P	nscr,lons	Miscellaneous	str
+flushout	P	nscr,en,ru,jh,yuri,zero	Visual Effects	int
+font	P	nscr	Text Window	str
+for	B	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Conditionals/Loops	!
+game	D	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Game Start/End/Quit	-
+get_cvs	-	ru		ivar
+get_log_data	-	ru		int,svar,ivar
+get_unique_log_entry_index	-	ru		ivar,label
+getbgmvol	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Music/SFX Playback	ivar
+getbtntimer	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Image Buttons	ivar
+getcselnum	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	System Customization	ivar
+getcselstr	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	System Customization	svar,int
+getcursor	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Button Extensions	-
+getcursorpos	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	System Customization	ivar,ivar
+getcursorpos2	P	nscr,ogapee,insani,en,ru,jh,yuri,zero	System Customization	ivar,ivar
+getenter	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Button Extensions	-
+getenvironment	-	lons		?
+getfunction	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Button Extensions	-
+getini	B	nscr,onslaught	Data Acquisition	svar,str,str,str
+getinsert	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Button Extensions	-
+getlog	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Log Mode Customization	svar,int
+getlog2	-	ru,zero		svar,[svar,int]
+getlogtext	P	nscr,ogapee,insani,en,ru,jh,yuri,zero	Log Mode Customization	svar,int
+getmclick	P	nscr,ogapee,insani,en,ru,jh,yuri,zero	Button Extensions	-
+getmouseover	P	nscr,ogapee,insani,en,07th,ru,jh,yuri,zero	System Customization	-
+getmousepos	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Button Extensions	ivar,ivar
+getmp3vol	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Music/SFX Playback	ivar
+getnextline	P	nscr,en,ru	Cursor	ivar,ivar
+getpage	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Button Extensions	-
+getpageup	-	ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught		-
+getparam	B	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	System Customization	pvar,[pvar]...
+getparam2	-	ogapee,insani,jh,yuri,zero		pvar,[pvar]...
+getram	-	ru		ivar
+getreadlang	-	ogapee,insani,pons,07th		ivar
+getreg	B	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Data Acquisition	svar,str,str
+getrenderername	-	ru		svar,int
+getrenderernum	-	ru		ivar
+getres	B	en	Miscellaneous	ivar,ivar
+getret	B	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Plugins/Archives	var
+getsavestr	P	nscr,ogapee,insani,en,ru,jh,yuri,zero,lons	Save/Load	svar,int
+getscreenshot	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Screenshot	int,int
+getscriptnum	-	ru		ivar
+getscriptpath	-	ru		svar,int,[int]
+getsevol	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Music/SFX Playback	ivar
+getskipoff	P	nscr,en,ru	System Customization	-
+getspalpha	-	lons		?
+getspmode	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Image Display	ivar,int
+getsppos	-	ogapee,insani,jh,yuri,zero,lons		int,ivar,ivar
+getspposex	-	lons		?
+getspposex2	-	lons		?
+getspsize	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Image Display	int,ivar,ivar,[ivar]
+getspsize2	-	ru		int,ivar,ivar,[ivar]
+getstralias	-	ru		svar,str
+gettab	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Button Extensions	-
+gettag	B	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Pretext Tags	var,[var]...
+gettaglog	P	nscr,ogapee,insani,en,ru,jh,yuri,zero	Log Mode Customization	svar,int
+gettext	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Text Window	var
+gettextbtnstr	P	nscr,en,ru	Text Buttons	svar,int
+gettextextent	-	pons,07th		ivar,str,[int,int,int]
+gettextheight	-	pons,07th		ivar,str,[str]...
+gettextspeed	-	pons,07th		ivar
+gettimer	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Wait/Timer	ivar
+getversion	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Data Acquisition	ivar
+getvideovol	-	ru		ivar
+getvoicevol	-	ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught		ivar
+getwindowsize	P	nscr	Data Acquisition	ivar,ivar
+getzxc	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Button Extensions	-
+globalon	D	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	File Access Logs/Global Variables	-
+gosub	B	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Jumps	label
+goto	B	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Jumps	label
+gpt	-	ru		{none quakexmul quakexamp quakexcycle quakeymul quakeyamp quakeycycle onionalpha onionscale extension blur xpos ypos centrex centrey warp_spd warp_wave warp_amp},[int,[int,[int,[int]]]]
+gptwait	-	ru		{none quakexmul quakexamp quakexcycle quakeymul quakeyamp quakeycycle onionalpha onionscale extension blur xpos ypos centrex centrey warp_spd warp_wave warp_amp}
+h_breakstr	B	pons,07th	PONScripter Commands	{basic} | str
+h_centreline	-	pons,07th		str
+h_defwindow	-	pons,07th		str,int,int,int,int,int,int,int,int,int,int,str,int,int,[int,[int]]
+h_fontstyle	B	pons,07th	PONScripter Commands	str
+h_indentstr	B	pons,07th	PONScripter Commands	{basic} | str
+h_ligate	B	pons,07th	PONScripter Commands	str,{remove} | {none default basic punctuation f_ligatures specials all} | str,int/str
+h_locate	-	pons,07th		int,int
+h_mapfont	B	pons,07th	PONScripter Commands	int,str,[str]
+h_rendering	B	pons,07th	PONScripter Commands	{none full light},{integer float},[{light normal}]
+h_speedpercent	-	pons,07th		int
+h_textextent	-	pons,07th		ivar,str,[int,int,int]
+h_textheight	-	pons,07th		ivar,str,[str]...
+h_usewindow	-	pons,07th		str
+h_usewindow3	-	pons,07th		str
+hudz	-	ru		int
+humanorder	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Image Display	str,effect
+humanpos	B	nscr,en,07th,ru	Image Display	int,int,int
+humanz	D	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Image Display	int
+hyphen_carry	-	ru		-
+if	B	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Conditionals/Loops	!
+ignore_cmd	-	ru		str,[str]...
+ignore_cmd_clear	-	ru		-
+ignore_inl_cmd	-	ru		str,[str]...
+ignore_inl_cmd_clear	-	ru		-
+ignore_voicedelay	-	ru		int
+inc	B	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Variable Manipulation/Calculations	ivar
+indent	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Pretext Tags	int
+input	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Miscellaneous	svar,str,str,int,int
+inputnum	P	nscr	Miscellaneous	ivar,str,[int,int,int,int]
+inputstr	P	nscr	Miscellaneous	svar,str,int,int,[int,int,int,int]
+insertmenu	D	nscr,en,ru,onslaught	Window Menubar	str,name,[int]
+intlimit	D	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Variable Manipulation/Calculations	int,int,int
+isdown	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Button Extensions	ivar
+isfull	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Window Menubar	ivar
+ispage	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	System Customization	ivar
+isskip	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	System Customization	ivar
+italic_font	-	ru		int,int
+itoa	B	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Variable Manipulation/Calculations	svar,int
+itoa2	B	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Variable Manipulation/Calculations	svar,int
+jauto	-	ru		-
+jnauto	-	ru		-
+jnskip	-	ru		-
+jnskip_s	-	ru		-
+jskip	-	ru		-
+jskip_s	-	ru		-
+jumpb	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Jumps	-
+jumpf	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Jumps	-
+kidokumode	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Skip Mode	int
+kidokuskip	D	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Skip Mode	-
+killmenu	D	nscr,onslaught	Window Menubar	int
+kinsoku	P	nscr,ogapee,insani,jh,yuri,zero	Text Display	{on off}
+labelexist	P	nscr,en,ru,lons	Miscellaneous	ivar,label
+labellog	D	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	File Access Logs/Global Variables	-
+langall	-	pons,07th		-
+langen	-	ogapee,insani,pons,07th		-
+langjp	-	ogapee,insani,pons,07th		-
+language	B	en,ru	Text Display	{english japanese}
+layermessage	P	nscr,ogapee,insani,en,ru,jh,yuri,zero,onslaught	Plugins/Archives	int,str
+lbsp2	-	ru		int,str,int,int,[int,int,[int,[int]]]
+lchk	B	nscr	Conditionals/Loops	!
+ld	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Image Display	{l c r},str,effect
+len	B	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Variable Manipulation/Calculations	ivar,str
+lenword	-	lons		?
+linepage	D	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Click Wait	-
+linepage2	-	ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught		int
+linkcolor	B	nscr,en,ru	Text Buttons	color,color
+lips_channel	-	ru		int,str,[str]...
+lips_lims	-	ru		str,str
+lips_sprite	-	ru		int,[str]
+literal_print	-	onslaught		str/int,[str/int]...
+loadchoices	-	ru		str
+loadfromreg	-	ru		svar,str,str
+loadgame	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Save/Load	int
+loadgosub	D	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Save/Load	label
+loadreg	-	ru		str
+loadscript	-	lons		?
+localestring	B	pons,07th	PONScripter Commands	{message_reset_confirm message_end_confirm message_yes message_no message_empty message_space},str | {days months am_pm digits},str,[str]... | {message_save_label message_save_exist message_save_confirm message_load_confirm},str
+locate	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Text Display	int,int
+log	-	en		var
+logi	-	zero		var,str,[var]...
+logsp	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Log Mode Customization	int,str,int,int,[color]...
+logsp2	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Log Mode Customization	int,str,int,int,int,int,int,int,[color]...
+logsp2utf	-	pons,07th		int,str,int,int,int,int,int,int,[color]...
+lookahead	-	ru		int,int,[svar]...
+lookbackbutton	D	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Log Mode	str,str,str,str
+lookbackcolor	D	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Log Mode	color
+lookbackflush	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Log Mode	-
+lookbackoff	P	nscr	Log Mode	-
+lookbackon	P	nscr	Log Mode	-
+lookbacksp	D	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Log Mode	int,int
+lookbackvoice	D	nscr	Log Mode	str
+loopbgm	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Music/SFX Playback	str,str
+loopbgmstop	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Music/SFX Playback	-
+lr_trap	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Click Traps	{off} | label
+lr_trap2	P	nscr,onslaught	Click Traps	{off} | label
+lrclick	P	nscr,ogapee,insani,en,ru,jh,yuri,zero	Click Wait	-
+lsp	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Image Display	int,str,int,int,[int] | int,str
+lsp2	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,lons	Extended Sprites	int,str,int,int,int,int,int,[int]
+lsp2add	P	nscr,ogapee,insani,en,ru,jh,yuri,zero,lons	Extended Sprites	int,str,int,int,int,int,int,[int]
+lsp2mul	-	ru		int,str,int,int,[int,int,[int,[int]]]
+lsp2sub	P	nscr,ogapee,insani,en,ru,jh,yuri,zero,lons	Extended Sprites	int,str,int,int,int,int,int,[int]
+lspc	-	lons		?
+lsph	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Image Display	int,str,int,int,[int] | int,str
+lsph2	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,lons	Extended Sprites	int,str,int,int,int,int,int,[int]
+lsph2add	P	nscr,ogapee,insani,en,ru,jh,yuri,zero,lons	Extended Sprites	int,str,int,int,int,int,int,[int]
+lsph2mul	-	ru		int,str,int,int,[int,int,[int,[int]]]
+lsph2sub	P	nscr,ogapee,insani,en,ru,jh,yuri,zero,lons	Extended Sprites	int,str,int,int,int,int,int,[int]
+luacall	D	nscr,ogapee,insani,en,ru,jh,yuri,zero	System Customization	name
+luasub	D	nscr,ogapee,insani,en,ru,jh,yuri,zero	System Customization	name
+lv_play	-	ru		int,int
+lv_setlog	-	ru		int,str,[int]
+lv_stop	-	ru		-
+main_goto	-	ru		label
+main_label	-	ru		svar
+make_choice	-	ru		int,[int]...
+mark_all_read	-	ru		-
+mark_range_read	-	ru		label,label
+mark_read	-	ru		-
+maxkaisoupage	D	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Log Mode	int
+menu_automode	-	ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught		-
+menu_click_def	P	nscr,ogapee,insani,en,ru,jh,yuri,zero	Window Menubar	-
+menu_click_page	P	nscr,ogapee,insani,en,ru,jh,yuri,zero	Window Menubar	-
+menu_dwavvol	P	nscr	Window Menubar	-
+menu_full	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Window Menubar	-
+menu_waveoff	P	en,ru	Window Menubar	-
+menu_waveon	P	en,ru	Window Menubar	-
+menu_window	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Window Menubar	-
+menuselectcolor	D	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Right-Click Functionality	color,color,color
+menuselectvoice	D	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Right-Click Functionality	str,str,str,str,str,str,str
+menusetwindow	D	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Right-Click Functionality	int,int,int,int,int,int,color
+mesbox	B	nscr,en,ru,zero	Miscellaneous	str,str
+mid	B	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Variable Manipulation/Calculations	svar,str,int,int
+midword	-	lons		?
+minimizewindow	P	nscr,en,ru	Miscellaneous	-
+mod	B	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Variable Manipulation/Calculations	ivar,int
+mode_ext	D	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Special Mode Settings	-
+mode_saya	D	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Special Mode Settings	-
+mode_wave_demo	D	nscr,en,pons,07th,ru,jh,yuri,zero	Skip Mode	-
+monocro	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Visual Effects	{off} | color
+moreram	-	ru		int
+mosaicin	P	nscr	Visual Effects	int,int,int
+mosaicout	P	nscr	Visual Effects	int,int,int
+mousecursor	B	nscr	Cursor	str
+mousemode	P	nscr,en,ru	Cursor	int
+mov	B	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Variable Manipulation/Calculations	ivar,int | svar,str
+mov10	B	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Variable Manipulation/Calculations	ivar,int,int,int,int,int,int,int,int,int,int
+mov3	B	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Variable Manipulation/Calculations	ivar,int,int,int
+mov4	B	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Variable Manipulation/Calculations	ivar,int,int,int,int
+mov5	B	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Variable Manipulation/Calculations	ivar,int,int,int,int,int
+mov6	B	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Variable Manipulation/Calculations	ivar,int,int,int,int,int,int
+mov7	B	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Variable Manipulation/Calculations	ivar,int,int,int,int,int,int,int
+mov8	B	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Variable Manipulation/Calculations	ivar,int,int,int,int,int,int,int,int
+mov9	B	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Variable Manipulation/Calculations	ivar,int,int,int,int,int,int,int,int,int
+movemousecursor	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Cursor	int,int
+movie	P	nscr,ogapee,insani,en,07th,ru,jh,yuri,zero	Movie Playback	{stop} | str,[{pos},int,int,int,int],[{click}],[{loop}],[{async}]
+movl	B	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Variable Manipulation/Calculations	arr,int,[int]...
+movs	-	ru		svar,str
+movz	-	pons,07th		arr,[int]...
+mp3	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Music/SFX Playback	str
+mp3fadein	B	nscr,ogapee,insani,en,ru,jh,yuri,zero	Music/SFX Playback	int
+mp3fadeout	B	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Music/SFX Playback	int
+mp3loop	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Music/SFX Playback	str
+mp3save	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Music/SFX Playback	-
+mp3stop	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Music/SFX Playback	-
+mp3vol	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Music/SFX Playback	int
+mpegplay	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Movie Playback	str,int
+msp	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Image Display	int,int,int,[int]
+msp2	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,lons	Extended Sprites	int,int,int,int,int,int,[int]
+mul	B	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Variable Manipulation/Calculations	ivar,int
+mv	P	nscr	Music/SFX Playback	-
+nearest_log	-	ru		ivar,int
+nega	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Visual Effects	int
+new_set_window	-	onslaught		-
+next	B	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Conditionals/Loops	-
+nextcsel	P	nscr,ogapee,insani,jh,yuri,zero	System Customization	ivar
+no_smart_quotes	-	ru		-
+noloaderror	D	nscr	Miscellaneous	-
+noteraseman	D	nscr	Text Window	-
+notif	B	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Conditionals/Loops	!
+ns2	-	ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught		-
+ns3	-	ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught		-
+nsa	D	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Plugins/Archives	-
+nsadir	D	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Plugins/Archives	str
+numalias	D	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Variable Manipulation/Calculations	name,int
+ofscopy	-	ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught		-
+ofscpy	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Image Display	-
+okcancelbox	B	nscr,ogapee,insani,en,ru,jh,yuri,zero	Miscellaneous	ivar,str,str
+operate_config	-	ru		{read u_read},svar,str | {write u_write},str,str | {unset u_unset},str | {save u_save}
+pagetag	D	nscr,ogapee,insani,en,ru,jh,yuri,zero	Pretext Tags	-
+past_label	-	ru		ivar,label
+past_label2	-	ru		svar,label,label,[label]...
+past_log	-	ru		svar,int,[label]...
+pbreakstr	B	pons,07th	PONScripter Commands	{basic} | str
+pcenterline	-	pons,07th		str
+pdefwindow	-	pons,07th		str,int,int,int,int,int,int,int,int,int,int,str,int,int,[int,[int]]
+pfontstyle	B	pons,07th	PONScripter Commands	str
+pindentstr	B	pons,07th	PONScripter Commands	{basic} | str
+play	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Music/SFX Playback	str
+playonce	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Music/SFX Playback	str
+playstop	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Music/SFX Playback	-
+pligate	B	pons,07th	PONScripter Commands	str,{remove} | {none default basic punctuation f_ligatures specials all} | str,int/str
+plocate	-	pons,07th		int,int
+pmapfont	B	pons,07th	PONScripter Commands	int,str,[str]
+prendering	B	pons,07th	PONScripter Commands	{none full light},{integer float},[{light normal}]
+preset_define	-	ru		int,int,int,color,int,int,int,int,int,color,int,int,int,color,int,[int,[int]]
+pretextgosub	D	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Pretext Tags	label
+print	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Image Display	effect
+print2	-	ru		effect
+prnum	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Character/Number/Bar Display	int,int,int,int,int,int,color
+prnumclear	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Character/Number/Bar Display	-
+profilestart	-	ru		int
+profilestop	-	ru		-
+pspeedpercent	-	pons,07th		int
+pusewindow	-	pons,07th		str
+pusewindow3	-	pons,07th		str
+puttext	P	ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Text Display	str
+quake	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Visual Effects	int,int
+quake_off	-	ru		-
+quake_t	-	ru		int,int,int
+quakex	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Visual Effects	int,int
+quakex_t	-	ru		int,int
+quakey	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Visual Effects	int,int
+quakey_t	-	ru		int,int
+r_trap	P	nscr,en,ru	Click Traps	{off} | label
+readfile	B	nscr,lons	Data Acquisition	svar,str
+regex_define	-	ru		int,str
+relaunch	-	ru		-
+repaint	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Image Display	-
+reset	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Game Start/End/Quit	-
+resetmenu	D	nscr,en,ru,onslaught	Window Menubar	-
+resettimer	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Wait/Timer	-
+return	B	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Jumps	[label]
+rgosub	D	nscr,en,ru	Right-Click Functionality	label
+rlookback	D	nscr	Right-Click Functionality	-
+rmenu	D	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Right-Click Functionality	str,name,[str,name]...
+rmode	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Right-Click Functionality	int
+rnd	B	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Variable Manipulation/Calculations	ivar,int
+rnd2	B	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Variable Manipulation/Calculations	ivar,int,int
+roff	D	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Right-Click Functionality	-
+rubyoff	B	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Ruby Text	-
+rubyon	B	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Ruby Text	[int,int,[str]]
+rubyon2	P	nscr,en,ru	Ruby Text	int,int
+rumble	-	ru		int,int
+sar	-	ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught		-
+save	-	zero		int
+savechoices	-	ru		svar
+savedir	D	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,lons	Save/Load	str
+savefileexist	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Save/Load	ivar,int
+savefileremove	B	en	Save/Load	int
+savegame	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Save/Load	int
+savegame2	P	nscr,ogapee,insani,en,ru,jh,yuri,zero,lons	Save/Load	int,str
+savename	D	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Right-Click Functionality	str,str,str
+savenumber	D	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Save/Load	int
+saveoff	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Save/Load	-
+saveon	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Save/Load	-
+savepoint	P	nscr,ogapee,insani,en,jh,yuri,zero,lons	Save/Load	-
+savereset	-	ru		-
+savescreenshot	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Screenshot	str
+savescreenshot2	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Screenshot	str
+savetime	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Data Acquisition	int,ivar,ivar,ivar,ivar
+savetime2	-	onslaught		ivar,int,int,int,int,int,int
+say	-	pons,07th		str/int,[str/int]...
+screenflip	-	ru		int
+scriptmute	-	ru		int
+scroll_exceeds	-	ru		ivar,int
+scroll_exceeds2	-	ru		ivar,int
+scrollable	-	ru		int,int,int,int,int,int
+scrollable_cfg	-	ru		{divider elembg},int,int | {scrollbar},int,int,int,int | {firstmargin lastmargin cols colgap elemwidth elemheight textmarginwidth textmarginleft textmarginright textmargintop tightfit mousectrl},int,int | {hovertext normaltext},int,color,int
+scrollable_display	-	ru		int
+scrollable_get_hovered_elem	-	ru		ivar,int
+scrollable_scroll	-	ru		int,int
+sefadetime	-	zero		int
+select	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Choices	<str,label>...
+selectbtnwait	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	System Customization	ivar
+selectcolor	D	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Choices	color,color
+selectvoice	D	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Choices	str,str,str
+selgosub	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Choices	<str,label>...
+selnum	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Choices	ivar,<str>...
+set_default_font_size	-	onslaught		int
+set_hotspot	-	ru		int,str,str
+set_scale_center	-	ru		int,int,int
+setcursor	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Cursor	int,str,int,int
+setdefaultspeed	-	07th,ru		int
+seteffectspeed	P	nscr,en,ru	Visual Effects	int
+setfps	-	ru		int
+setintvar	-	lons		?
+setkinsoku	D	nscr,ogapee,insani,en,ru,jh,yuri,zero	Text Display	str,str
+setlayer	D	nscr,ogapee,insani,en,ru,jh,yuri,zero,onslaught	Plugins/Archives	int,int,str
+setlog	-	ru		int,str,[str,[str,[int]]]
+setres	B	en	Miscellaneous	int,int
+setvoicewaitmul	-	ru		str
+setwindow	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Text Window	int,int,int,int,int,int,int,int,int,int,int,color,int,int,int,int | int,int,int,int,int,int,int,int,int,int,int,str,int,int
+setwindow2	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Text Window	color | str
+setwindow3	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Text Window	int,int,int,int,int,int,int,int,int,int,int,color,int,int,int,int | int,int,int,int,int,int,int,int,int,int,int,str,int,int
+setwindow4	P	en,ru	Text Window	int,int,int,int,int,int,int,int,int,int,int,color,int,int,int,int,int | int,int,int,int,int,int,int,int,int,int,int,str,int,int,int
+setwindow4name	-	ru		int,int,int,int,int,int,int,int,int,int,int,[int]
+setwindow5	-	ru		color | str,[str]
+setwindowd	-	ru		str
+setwindowd_dimensions	-	ru		int,int,int,int
+setwindowd_main_region	-	ru		int,int,int,int,int
+setwindowd_name_padding	-	ru		int,int,int,int
+setwindowd_name_region	-	ru		int,int,int,int,int,int,int,int
+setwindowd_non_region	-	ru		int,int,int,int,int
+setwindowd_off	-	ru		-
+setwindowd_padding	-	ru		int,int,int,int
+sevol	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Music/SFX Playback	int
+shadedistance	B	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Text Display	int,int
+shell	P	nscr,en,pons,07th,ru	External Command Execution	str
+showlangen	-	ogapee,insani,pons,07th		-
+showlangjp	-	ogapee,insani,pons,07th		-
+sin	B	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Variable Manipulation/Calculations	ivar,int
+skip	B	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Jumps	int
+skip_disable	-	ru		-
+skip_enable	-	ru		-
+skip_unread	-	ru		int
+skipgosub	-	ru		label
+skipoff	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Skip Mode	-
+skipspeed	-	en		int
+smart_quotes	-	ru		str,str,str,str,[str]
+snaplog	-	ru		int,[label,[int,[int,[int,[int]]]]]
+soundpressplgin	D	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Plugins/Archives	str
+sp_rgb_gradation	-	ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught		int,int,int,int,int,int,int,int,int,int,int
+spbtn	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Image Buttons	int,int
+spclclk	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Button Extensions	-
+spfont	B	nscr,lons	Image Display	{clear} | str,int,int,int,int,int,int | str
+spi	D	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Plugins/Archives	str
+split	B	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Variable Manipulation/Calculations	str,str,var,var,[var]...
+splitonce	-	en		str,str,svar,[svar]
+splitstring	-	ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught		str,str,[var]...
+spreload	-	ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught		int
+sprintf	-	zero		svar,str,[var]...
+spriteset_alpha	-	ru		int,int
+spriteset_blur	-	ru		int,int
+spriteset_enable	-	ru		int,[int]
+spriteset_mask	-	ru		int,int
+spriteset_pos	-	ru		int,int,int
+spritesetpt	-	ru		{none xpos ypos alpha blur breakupdir breakup pixelate warp_spd warp_wave warp_amp centrex centrey scalex scaley rot flip},int,[int,[int,[int]]]
+spritesetptwait	-	ru		{none xpos ypos alpha blur breakupdir breakup pixelate warp_spd warp_wave warp_amp centrex centrey scalex scaley rot flip},int
+spritesetz	-	ru		int,int
+spstr	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Image Display	str
+spt	-	ru		{none xpos ypos alpha darken_r darken_g darken_b scalex scaley rot blur breakupdir breakup quakexmul quakexamp quakexcycle quakeymul quakeyamp quakeycycle warp_spd warp_wave warp_amp scroll_h scroll_w scroll_y scroll_x flip},int,[int,[int,[int]]]
+spt2	-	ru		{none xpos ypos alpha darken_r darken_g darken_b scalex scaley rot blur breakupdir breakup quakexmul quakexamp quakexcycle quakeymul quakeyamp quakeycycle warp_spd warp_wave warp_amp scroll_h scroll_w scroll_y scroll_x flip},int,[int,[int,[int]]]
+sptwait	-	ru		{none xpos ypos alpha darken_r darken_g darken_b scalex scaley rot blur breakupdir breakup quakexmul quakexamp quakexcycle quakeymul quakeyamp quakeycycle warp_spd warp_wave warp_amp scroll_h scroll_w scroll_y scroll_x flip},int
+sptwait2	-	ru		{none xpos ypos alpha darken_r darken_g darken_b scalex scaley rot blur breakupdir breakup quakexmul quakexamp quakexcycle quakeymul quakeyamp quakeycycle warp_spd warp_wave warp_amp scroll_h scroll_w scroll_y scroll_x flip},int
+spwait	P	nscr	Wait/Timer	int
+ssa_font	-	ru		int,int
+ssa_load	-	ru		int,str,int
+ssa_stop	-	ru		int
+sskip	-	ru		svar,label,label,[int]
+sskip_unset	-	ru		-
+stderr	-	onslaught		str/int,[str/int]...
+stdout	-	onslaught		str/int,[str/int]...
+steamsetachieve	-	pons,07th		str
+stop	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Music/SFX Playback	-
+stopvideo	-	ru		-
+stopwatch	-	ru		str
+stralias	D	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Variable Manipulation/Calculations	name,str
+strip_format	-	onslaught		svar,str
+strpxlen	-	en		ivar,str
+strsp	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Image Display	int,str,int,int,int,int,int,int,int,int,int,int,[color]...
+strsph	P	nscr,ogapee,insani,en,ru,jh,yuri,zero,onslaught,lons	Image Display	int,str,int,int,int,int,int,int,int,int,int,int,[color]...
+sub	B	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Variable Manipulation/Calculations	ivar,int
+systemcall	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Miscellaneous	name
+tablegosub	B	en	Jumps	ivar,label,[label]...
+tablegoto	B	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Jumps	ivar,label,[label]...
+tablegoto1	-	pons,07th		int,[label]...
+tachistate	-	pons,07th		ivar,ivar,ivar
+tal	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Image Display	{l c r},int,effect
+talsp	-	ru		int,int
+tan	B	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Variable Manipulation/Calculations	ivar,int
+tateyoko	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Text Window	int
+texec	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	System Customization	-
+texec2	P	nscr	System Customization	-
+texec3	-	ru		-
+text_fade	-	ru		int
+text_fade_t	-	ru		int
+text_speed	-	ru		int
+text_speed_t	-	ru		int
+textatlas	-	ru		-
+textbtnoff	P	nscr,en,ru	Text Buttons	-
+textbtnstart	P	nscr,en,ru	Text Buttons	int
+textbtnwait	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	System Customization	ivar
+textclear	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Text Display	-
+textcolor	P	nscr,ogapee,insani,jh,yuri,zero,onslaught	Text Display	color
+textexbtn	P	nscr,en,ru	Text Buttons	int,str
+textfield	P	nscr	Miscellaneous	svar,int,int,int,int,int,int,int
+textgosub	D	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	System Customization	label
+texthide	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Log Mode Customization	-
+textoff	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Text Window	-
+textoff2	-	ru		-
+texton	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Text Window	-
+textshow	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Log Mode Customization	-
+textspeed	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Text Display	int
+textspeeddefault	P	nscr,ogapee,insani,en,07th,ru,jh,yuri,zero	Text Window	-
+textz	-	ru		int
+time	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Data Acquisition	ivar,ivar,ivar
+timestamp	-	ru		ivar
+transbtn	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero	Image Buttons	-
+transmode	D	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Image Display	{leftup copy alpha}
+trap	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Click Traps	{off} | label
+trap2	P	nscr,onslaught	Click Traps	{off} | label
+tree_clear	-	ru		int
+tree_exec	-	ru		int
+tree_get	-	ru		svar,int,str/var,[str/var]...
+tree_set	-	ru		!
+tree_seta	-	ru		!
+tree_setr	-	ru		!
+tree_setra	-	ru		!
+unalias	-	onslaught		name
+underline	B	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Image Display	int
+uninterruptible	-	ru		label,[label]...
+use_new_if	-	onslaught		-
+use_nice_svg	-	onslaught		int
+useescspc	D	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Button Extensions	-
+usewheel	D	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Button Extensions	-
+v	P	nscr	Music/SFX Playback	-
+verify_files	-	ru		ivar,str,[svar]
+versionstr	D	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Console	str,str
+video	-	ru		str,int,int,[int,[int,[int,[str]]]]
+videovol	-	ru		int
+voicevol	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Music/SFX Playback	int
+vsp	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Image Display	int,int
+vsp2	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,lons	Extended Sprites	int,int
+vsp2_when	-	pons,07th		str,int,[int]
+vsp_when	-	pons,07th		str,int,[int]
+vv_setlog	-	ru		int
+wait	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Wait/Timer	int
+wait2	-	ru		int
+wait_on_d	-	ru		int
+waitlips	-	ru		-
+waits	-	ru		int
+waittimer	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Wait/Timer	int
+waitvideo	-	ru		-
+waitvoice	-	ru		int,[int]
+watch_var	-	pons,07th		ivar
+wave	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Music/SFX Playback	str
+waveloop	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Music/SFX Playback	str
+wavestop	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Music/SFX Playback	-
+wheelvalue	-	ru		ivar
+windowback	D	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Image Display	-
+windowchip	D	nscr,ogapee,insani,en,ru,jh,yuri,zero	Text Window	int
+windoweffect	B	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Text Window	effect
+windowz	-	ru		int
+winexec	P	nscr	External Command Execution	str,int
+yesnobox	B	nscr,ogapee,insani,en,ru,jh,yuri,zero	Miscellaneous	ivar,str,str
+z_order_override	-	ru		int,int
+z_order_override2	-	ru		int,int
+z_override_preserve	-	ru		-
+zenkakko	D	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Pretext Tags	-
