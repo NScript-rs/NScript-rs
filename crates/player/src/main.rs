@@ -419,13 +419,25 @@ fn run(options: Options) -> Result<(), Box<dyn Error>> {
 fn main() -> ExitCode {
     let Some(options) = Options::parse(env::args().skip(1)) else {
         eprintln!("{USAGE}");
+        keep_console_open();
         return ExitCode::from(2);
     };
     match run(options) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("{e}");
+            keep_console_open();
             ExitCode::FAILURE
         }
+    }
+}
+
+/// On Windows the console of a program opened from the desktop closes with it, before anyone
+/// can read the error.
+fn keep_console_open() {
+    if cfg!(windows) {
+        eprintln!("Press Enter to close this window.");
+        // Without a console there is nothing to wait for.
+        _ = std::io::stdin().read_line(&mut String::new());
     }
 }
