@@ -161,12 +161,17 @@ pub(crate) fn decompress(
     compression: Compression,
     declared_len: u32,
 ) -> Result<Vec<u8>> {
-    match compression {
-        Compression::None => Ok(data),
-        Compression::Spb => compress::decode_spb(&data),
-        Compression::Lzss => compress::decode_lzss(&data, declared_len as usize),
-        Compression::Nbz => compress::decode_nbz(&data),
+    let data = match compression {
+        Compression::None => data,
+        Compression::Spb => return compress::decode_spb(&data),
+        Compression::Lzss => compress::decode_lzss(&data, declared_len as usize)?,
+        Compression::Nbz => return compress::decode_nbz(&data),
+    };
+    // Narcissu 2 has NBZ data under names such as `x.bmp`, some of it inside LZSS.
+    if compress::is_nbz(&data) {
+        return compress::decode_nbz(&data);
     }
+    Ok(data)
 }
 
 /// Reads header fields, applying the key table and counting bytes.

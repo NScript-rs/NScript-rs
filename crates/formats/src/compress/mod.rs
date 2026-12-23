@@ -9,4 +9,5 @@ mod spb;
 
 pub use lzss::decode_lzss;
 pub use nbz::decode_nbz;
+pub(crate) use nbz::is_nbz;
 pub use spb::decode_spb;

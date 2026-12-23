@@ -11,6 +11,30 @@ use crate::error::{Error, Result};
 
 const MAX_OUTPUT: u32 = 512 << 20;
 
+/// Whether data is certainly NBZ: a length, a bzip2 header and the start of its first block.
+pub(crate) fn is_nbz(data: &[u8]) -> bool {
+    matches!(
+        data,
+        [
+            _,
+            _,
+            _,
+            _,
+            b'B',
+            b'Z',
+            b'h',
+            b'1'..=b'9',
+            b'1',
+            b'A',
+            b'Y',
+            b'&',
+            b'S',
+            b'Y',
+            ..
+        ]
+    )
+}
+
 /// Decompresses an NBZ file. Anything past the declared length is ignored.
 pub fn decode_nbz(data: &[u8]) -> Result<Vec<u8>> {
     let Some((length, stream)) = data.split_first_chunk() else {
@@ -60,6 +84,12 @@ mod tests {
         let input = sample();
         assert_eq!(decode_nbz(&encode(5000, &input)).unwrap(), input);
         assert_eq!(decode_nbz(&encode(0, &[])).unwrap(), []);
+    }
+
+    #[test]
+    fn recognised_by_content() {
+        assert!(is_nbz(&encode(5000, &sample())));
+        assert!(!is_nbz(&sample()) && !is_nbz(b"\0\0\0\x09BZh9"));
     }
 
     #[test]
