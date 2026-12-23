@@ -4,7 +4,7 @@
 
 mod font;
 
-use font::font;
+use font::{font, font_with};
 use nscript_script::{Encoding, TextMode};
 use nscript_text::{Extent, Fonts, Layout, Rules, Step, Style, TextWindow};
 
@@ -387,4 +387,21 @@ fn hostile_text_ends() {
         w.cursor();
         w.br();
     }
+}
+
+#[test]
+fn second_font() {
+    // Every font shows a block of its own width, and nothing for a missing character.
+    let mut window = sjis();
+    window
+        .fonts_mut()
+        .add_fallback(font_with(&[(0x4e00, 0x4e10)]));
+    plain(&mut window, "あ一い");
+    assert_eq!(rows(&window, 12), ["###.##"]);
+    let mut window = ponscripter();
+    window
+        .fonts_mut()
+        .add_fallback(font_with(&[(0x4e00, 0x4e10)]));
+    plain(&mut window, "あ一い");
+    assert_eq!(rows(&window, 12), ["#####"]);
 }

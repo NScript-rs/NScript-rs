@@ -168,6 +168,7 @@ pub(crate) struct Look {
 pub struct Fonts {
     default: Font,
     faces: [Option<Font>; 8],
+    fallbacks: Vec<Font>,
     scaler: ScaleContext,
     cache: HashMap<(char, Look), Arc<Glyph>>,
 }
@@ -177,6 +178,7 @@ impl Fonts {
         Self {
             default,
             faces: [const { None }; 8],
+            fallbacks: Vec::new(),
             scaler: ScaleContext::new(),
             cache: HashMap::new(),
         }
@@ -190,6 +192,22 @@ impl Fonts {
         }
     }
 
+    /// Adds a font for characters that the font in use and those added before do not have.
+    pub fn add_fallback(&mut self, font: Font) {
+        self.fallbacks.push(font);
+        self.cache.clear();
+    }
+
+    /// The font that draws a character, and its glyph there.
+    fn find(&self, number: u8, ch: char) -> (&Font, GlyphId) {
+        let face = self.face(number);
+        std::iter::once(face)
+            .chain(&self.fallbacks)
+            .map(|font| (font, font.glyph_id(ch)))
+            .find(|(_, glyph)| *glyph != 0)
+            .unwrap_or((face, 0))
+    }
+
     fn face(&self, number: u8) -> &Font {
         let face = self.faces.get(usize::from(number));
         face.and_then(Option::as_ref).unwrap_or(&self.default)
@@ -201,8 +219,7 @@ impl Fonts {
 
     /// Distance to the next character, before rounding.
     pub(crate) fn advance(&self, look: Look, ch: char) -> f32 {
-        let font = self.face(look.face);
-        let glyph = font.glyph_id(ch);
+        let (font, glyph) = self.find(look.face, ch);
         let font = font.get();
         let size = look.size.clamp(1, MAX_SIZE) as f32;
         font.glyph_metrics(&[]).scale(size).advance_width(glyph)
@@ -232,8 +249,8 @@ impl Fonts {
     }
 
     fn draw(&mut self, look: Look, ch: char) -> Glyph {
-        let font = self.face(look.face).clone();
-        let glyph_id = font.glyph_id(ch);
+        let (font, glyph_id) = self.find(look.face, ch);
+        let font = font.clone();
         let font = font.get();
         let size = look.size.clamp(1, MAX_SIZE) as f32;
         let mut scaler = self.scaler.builder(font).size(size).build();

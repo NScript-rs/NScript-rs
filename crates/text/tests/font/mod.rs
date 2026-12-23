@@ -14,18 +14,22 @@ fn be32(values: &[u32]) -> Vec<u8> {
 }
 
 pub fn font() -> Font {
-    let ranges = [
+    font_with(&[
         (0x20, 0x7e),
         (0x2010, 0x2030),
         (0x3000, 0x30ff),
         (0xff01, 0xffef),
-    ];
+    ])
+}
+
+/// A font with these characters. The first 95 are half as wide as the others.
+pub fn font_with(ranges: &[(u32, u32)]) -> Font {
     let count = 1 + ranges.iter().map(|(a, b)| b - a + 1).sum::<u32>();
     let half = |glyph: u32| (1..=0x5f).contains(&glyph);
 
     let mut groups = Vec::new();
     let mut glyph = 1;
-    for (first, last) in ranges {
+    for &(first, last) in ranges {
         groups.extend([first, last, glyph]);
         glyph += last - first + 1;
     }
