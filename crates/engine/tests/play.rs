@@ -633,3 +633,14 @@ fn clicks_and_choices_make_sounds() {
         [&b"c.wav"[..], b"p.wav", b"o.wav", b"h.wav", b"s.wav"]
     );
 }
+
+#[test]
+fn a_text_routine_can_end_without_a_command() {
+    let body = "*text\nclick:texec:inc %0\nreturn\n*start\nあ@い@う\\\nmov %1,1\nclick";
+    let mut game = Game::new("textgosub *text", body);
+    game.click();
+    game.click();
+    assert_eq!((game.int(0), game.int(1)), (2, 0));
+    game.click();
+    assert_eq!((game.int(0), game.int(1)), (3, 1));
+}

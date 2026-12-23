@@ -378,7 +378,10 @@ impl Engine {
             }
             let event = match self.postponed.take() {
                 Some(event) => event,
-                None => self.vm.run()?,
+                None => match self.text_calls.last() {
+                    Some(call) => self.vm.run_subroutine(call.depth)?,
+                    None => self.vm.run()?,
+                },
             };
             if event == Event::Busy {
                 return Ok(());

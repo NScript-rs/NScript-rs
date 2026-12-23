@@ -45,6 +45,8 @@ pub enum Event {
     Newline,
     /// The inside of a `[tag]` before text, after `pretextgosub`. The host calls that label.
     Pretext(Vec<u8>),
+    /// The call that [`Vm::run_subroutine`] waits for is over.
+    Returned,
     /// The script ran for a long time without an event. Call [`Vm::run`] again to go on.
     Busy,
     /// The `end` command or the end of the script. Running again gives this again.
@@ -159,8 +161,8 @@ impl Vm {
         self.start
     }
 
-    /// Number of open calls and loops. A host that calls [`Vm::gosub`] can tell that the
-    /// subroutine is done when this is back at its old value.
+    /// Number of open calls and loops. A host that calls [`Vm::gosub`] can wait with
+    /// [`Vm::run_subroutine`] until this is back at its old value.
     pub fn depth(&self) -> usize {
         self.frames.len()
     }
@@ -207,6 +209,16 @@ impl Vm {
     /// After an error the VM stands behind the command that failed, so the host can report it
     /// and go on.
     pub fn run(&mut self) -> Result<Event> {
+        self.run_to(None)
+    }
+
+    /// Like [`Vm::run`], but also stops with [`Event::Returned`] when [`Vm::depth`] goes back
+    /// to `depth`, before anything after the call runs.
+    pub fn run_subroutine(&mut self, depth: usize) -> Result<Event> {
+        self.run_to(Some(depth))
+    }
+
+    fn run_to(&mut self, depth: Option<usize>) -> Result<Event> {
         let text = Arc::clone(&self.text);
         for _ in 0..MAX_STEPS {
             if self.ended {
@@ -227,7 +239,11 @@ impl Vm {
                     let name = name.of(&text).to_ascii_lowercase();
                     let arguments = reader.clone();
                     match self.command(&name, builtin, &mut reader) {
-                        Ok(Flow::Next) => {}
+                        Ok(Flow::Next) => {
+                            if depth.is_some_and(|depth| self.frames.len() <= depth) {
+                                return Ok(Event::Returned);
+                            }
+                        }
                         Ok(Flow::Yield(event)) => return Ok(event),
                         Err(e) => {
                             self.skip_command(arguments);
