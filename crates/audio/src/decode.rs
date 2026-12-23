@@ -498,32 +498,29 @@ fn ima_block(bytes: &[u8], channels: usize, out: &mut Vec<Frame>) {
 
 // MPEG audio and Vorbis, decoded by symphonia.
 
-/// The length of an MPEG layer II or III frame with this header, if it is one.
+/// The length of an MPEG audio frame with this header, if it is one.
 fn mpeg_frame_len(header: u32) -> Option<usize> {
     let version = (header >> 19) & 3;
     let bitrate = ((header >> 12) & 15) as usize;
     let rate = ((header >> 10) & 3) as usize;
-    // 1 is layer III (MP3) and 2 is layer II (MP2).
+    // 1 is layer III (MP3), 2 is layer II (MP2) and 3 is layer I.
     let layer = (header >> 17) & 3;
     let valid = header >> 21 == 0x7ff
         && version != 1
-        && (layer == 1 || layer == 2)
+        && layer != 0
         && (1..15).contains(&bitrate)
         && rate < 3;
     if !valid {
         return None;
     }
     let first = version == 3;
-    let kbps: [usize; 14] = if first && layer == 2 {
-        [
-            32, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384,
-        ]
-    } else if first {
-        [
-            32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320,
-        ]
-    } else {
-        [8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160]
+    #[rustfmt::skip]
+    let kbps: [usize; 14] = match (first, layer) {
+        (true, 3) => [32, 64, 96, 128, 160, 192, 224, 256, 288, 320, 352, 384, 416, 448],
+        (true, 2) => [32, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384],
+        (true, _) => [32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320],
+        (false, 3) => [32, 48, 56, 64, 80, 96, 112, 128, 144, 160, 176, 192, 224, 256],
+        (false, _) => [8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160],
     };
     let shift = match version {
         3 => 0,
@@ -531,8 +528,14 @@ fn mpeg_frame_len(header: u32) -> Option<usize> {
         _ => 2,
     };
     let hz = [44100, 48000, 32000][rate] >> shift;
+    let kbps = kbps[bitrate - 1];
+    let padding = ((header >> 9) & 1) as usize;
+    if layer == 3 {
+        // Counted in units of four bytes.
+        return Some((12_000 * kbps / hz + padding) * 4);
+    }
     let slots = if first || layer == 2 { 144_000 } else { 72_000 };
-    Some(slots * kbps[bitrate - 1] / hz + ((header >> 9) & 1) as usize)
+    Some(slots * kbps / hz + padding)
 }
 
 /// Finds the first frame: one that is followed by a matching frame or by the end.
@@ -577,7 +580,7 @@ fn find_mpeg(data: &[u8]) -> Option<usize> {
     })
 }
 
-/// Decodes `data[start..end]` as MP3 or MP2.
+/// Decodes `data[start..end]` as MPEG audio of any layer.
 fn mpeg_audio(
     data: Vec<u8>,
     start: usize,

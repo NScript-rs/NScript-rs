@@ -169,6 +169,41 @@ fn layer_two() {
     assert_eq!(read_all(&mut *sound(&junk, 22050)), frames);
 }
 
+/// Layer I at 48 kHz, stereo and 256 kbit/s, with a steady value in the second subband.
+fn layer_one_file(frames: usize) -> Vec<u8> {
+    let mut bits = String::from("11111111111111111000010000000000");
+    // How each of 32 subbands is stored, for both sides in turn: 1 is two bits a sample.
+    bits += &"0000".repeat(2);
+    bits += &"0001".repeat(2);
+    bits += &"0000".repeat(60);
+    // Scale factors, then twelve samples for both sides.
+    bits += &"000110".repeat(2);
+    bits += &"10".repeat(24);
+    let mut frame: Vec<u8> = bits
+        .as_bytes()
+        .chunks(8)
+        .map(|byte| {
+            byte.iter()
+                .enumerate()
+                .fold(0, |sum, (i, &bit)| sum | (bit - b'0') << (7 - i))
+        })
+        .collect();
+    frame.resize(256, 0);
+    frame.repeat(frames)
+}
+
+#[test]
+fn layer_one() {
+    let file = layer_one_file(20);
+    let frames = read_all(&mut *sound(&file, 48000));
+    assert_eq!(frames.len(), 20 * 384);
+    let loudest = frames.iter().map(|f| f[0].abs()).fold(0.0, f32::max);
+    assert!((0.05..1.0).contains(&loudest), "{loudest}");
+    let junk = [&[0x55; 3000][..], &file].concat();
+    assert_eq!(read_all(&mut *sound(&junk, 48000)), frames);
+    check_source(|| sound(&file, 48000), 48000);
+}
+
 #[test]
 fn mp3_after_junk_and_tags() {
     let expected = read_all(&mut *sound(MP3, 22050));
