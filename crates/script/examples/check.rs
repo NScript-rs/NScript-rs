@@ -5,6 +5,8 @@
 //!
 //! `cargo run -p nscript-script --example check -- <game directory> [ons|en|pons]`
 //!
+//! The script is read twice, because many scripts use names above the place that defines them.
+//!
 //! A clean result does not prove that a script is read correctly. Variables have no values
 //! here, and user commands are skipped.
 
@@ -73,7 +75,7 @@ fn main() -> std::result::Result<ExitCode, Box<dyn Error>> {
     let encoding = if script.declared_utf8 {
         Encoding::Utf8
     } else {
-        Encoding::ShiftJis
+        Encoding::detect(&script.bytes)
     };
     let dialect = make_dialect(encoding);
     let text = &script.bytes;
@@ -84,6 +86,18 @@ fn main() -> std::result::Result<ExitCode, Box<dyn Error>> {
     println!("{} labels", labels.all().len());
 
     let mut names = Names::default();
+    let mut reader = Reader::new(text, dialect, 0);
+    loop {
+        match reader.next_token() {
+            Token::End => break,
+            Token::Command { name, builtin } => {
+                let name = name.of(text).to_ascii_lowercase();
+                _ = command(&mut reader, &mut names, &name, builtin);
+            }
+            _ => {}
+        }
+    }
+
     let mut reader = Reader::new(text, dialect, 0);
     let mut counts = BTreeMap::<&str, usize>::new();
     let mut problems = 0;
@@ -132,6 +146,7 @@ fn main() -> std::result::Result<ExitCode, Box<dyn Error>> {
 fn script_text(encoding: Encoding, bytes: &[u8]) -> (std::borrow::Cow<'_, str>, bool) {
     let encoding = match encoding {
         Encoding::ShiftJis => encoding_rs::SHIFT_JIS,
+        Encoding::Gbk => encoding_rs::GBK,
         Encoding::Utf8 => encoding_rs::UTF_8,
     };
     encoding.decode_without_bom_handling(bytes)

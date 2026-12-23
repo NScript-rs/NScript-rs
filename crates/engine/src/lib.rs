@@ -18,6 +18,7 @@ mod buttons;
 mod commands;
 mod effect;
 mod engine;
+mod game;
 mod images;
 mod input;
 mod text;

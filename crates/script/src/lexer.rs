@@ -300,6 +300,8 @@ impl<'t> Reader<'t> {
         let bracket: &[u8] = match (self.dialect.encoding, closing) {
             (crate::Encoding::ShiftJis, false) => b"\x81\x79",
             (crate::Encoding::ShiftJis, true) => b"\x81\x7a",
+            (crate::Encoding::Gbk, false) => b"\xa1\xbe",
+            (crate::Encoding::Gbk, true) => b"\xa1\xbf",
             (crate::Encoding::Utf8, false) => "【".as_bytes(),
             (crate::Encoding::Utf8, true) => "】".as_bytes(),
         };
@@ -308,7 +310,7 @@ impl<'t> Reader<'t> {
 
     fn bracket_len(&self) -> usize {
         match self.dialect.encoding {
-            crate::Encoding::ShiftJis => 2,
+            crate::Encoding::ShiftJis | crate::Encoding::Gbk => 2,
             crate::Encoding::Utf8 => 3,
         }
     }

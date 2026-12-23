@@ -37,10 +37,15 @@ fn main() -> Result<ExitCode, Box<dyn Error>> {
         ..Default::default()
     };
     let script = GameDir::new(root, encoding_rs::SHIFT_JIS).load_script(None, &options)?;
-    let (encoding, decoder) = if script.declared_utf8 {
-        (Encoding::Utf8, encoding_rs::UTF_8)
+    let encoding = if script.declared_utf8 {
+        Encoding::Utf8
     } else {
-        (Encoding::ShiftJis, encoding_rs::SHIFT_JIS)
+        Encoding::detect(&script.bytes)
+    };
+    let decoder = match encoding {
+        Encoding::ShiftJis => encoding_rs::SHIFT_JIS,
+        Encoding::Gbk => encoding_rs::GBK,
+        Encoding::Utf8 => encoding_rs::UTF_8,
     };
     let show = |bytes: &[u8]| decoder.decode_without_bom_handling(bytes).0.into_owned();
 

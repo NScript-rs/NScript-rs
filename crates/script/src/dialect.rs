@@ -118,7 +118,7 @@ impl Dialect {
         Self {
             header: HeaderStyle::LeadingLines,
             backtick: match encoding {
-                Encoding::ShiftJis => Backtick::Delimiter,
+                Encoding::ShiftJis | Encoding::Gbk => Backtick::Delimiter,
                 Encoding::Utf8 => Backtick::Unused,
             },
             text_end: TextEnd::Marker,

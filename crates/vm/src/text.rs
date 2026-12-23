@@ -164,7 +164,7 @@ impl Expander<'_> {
         let value = memory.number(var)?;
         // Only ogapee's engine has full-width digits in UTF-8 text.
         let ogapee = self.dialect.text_end == TextEnd::Line && !self.dialect.brace_text;
-        if wide && (ogapee || self.dialect.encoding == Encoding::ShiftJis) {
+        if wide && (ogapee || self.dialect.encoding != Encoding::Utf8) {
             self.out.extend(full_width(value, self.dialect.encoding));
         } else {
             self.out.extend(value.to_string().bytes());

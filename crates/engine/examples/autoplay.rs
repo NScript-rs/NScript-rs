@@ -13,10 +13,7 @@ use std::{env, error::Error, fs::File, io::BufWriter, path::Path};
 
 use image::{ExtendedColorType, ImageEncoder, codecs::png::PngEncoder};
 use nscript_engine::{Engine, Input, Waiting};
-use nscript_formats::{GameDir, GameFiles, ScriptOptions, archive::ArchiveSetOptions};
 use nscript_render::Surface;
-use nscript_script::{Dialect, Encoding};
-use nscript_vm::Vm;
 
 const MAX_WAITS: usize = 20_000;
 
@@ -33,21 +30,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let choices: Vec<usize> = choices.map(str::parse).collect::<Result<_, _>>()?;
     let mut choices = choices.into_iter();
 
-    let dir = GameDir::new(root, encoding_rs::SHIFT_JIS);
-    let options = ScriptOptions {
-        prefer_utf8: true,
-        ..Default::default()
-    };
-    let script = dir.load_script(None, &options)?;
-    let encoding = if script.declared_utf8 {
-        Encoding::Utf8
-    } else {
-        Encoding::ShiftJis
-    };
-    let dialect = Dialect::detect(&script.bytes, encoding);
-    let vm = Vm::new(script.bytes, dialect, 1)?;
-    let files = GameFiles::open(dir, &ArchiveSetOptions::default())?;
-    let mut engine = Engine::new(vm, Box::new(files));
+    let mut engine = Engine::open(root.as_ref(), 1)?;
 
     let mut now = 0;
     let mut pictures = 0;

@@ -116,7 +116,7 @@ pub(crate) fn run(
             let target = string_target(reader, memory, "itoa2")?;
             let value = reader.read_int(memory)?.value;
             let text = match encoding {
-                Encoding::ShiftJis => full_width(value, encoding),
+                Encoding::ShiftJis | Encoding::Gbk => full_width(value, encoding),
                 Encoding::Utf8 => value.to_string().into_bytes(),
             };
             memory.set_str(target, text)?;
@@ -157,6 +157,8 @@ pub(crate) fn full_width(value: i32, encoding: Encoding) -> Vec<u8> {
         match (encoding, digit) {
             (Encoding::ShiftJis, b'-') => text.extend([0x81, 0x7c]),
             (Encoding::ShiftJis, _) => text.extend([0x82, 0x4f + (digit - b'0')]),
+            (Encoding::Gbk, b'-') => text.extend([0xa3, 0xad]),
+            (Encoding::Gbk, _) => text.extend([0xa3, 0xb0 + (digit - b'0')]),
             (Encoding::Utf8, b'-') => text.extend("\u{ff0d}".bytes()),
             // U+FF10 to U+FF19.
             (Encoding::Utf8, _) => text.extend([0xef, 0xbc, 0x90 + (digit - b'0')]),
@@ -278,7 +280,7 @@ fn trigonometry(
     memory.set_number(&target, 0, value as i32)
 }
 
-/// `mid $n,source,start,length`. Shift-JIS counts bytes and can cut a character in half.
+/// `mid $n,source,start,length`. Shift-JIS and GBK count bytes and can cut a character in half.
 /// UTF-8 counts characters. Both numbers are unsigned, so a negative start gives an empty
 /// string and a negative length reaches the end.
 fn mid(reader: &mut Reader<'_>, memory: &mut Memory, encoding: Encoding) -> Result<()> {
@@ -287,7 +289,7 @@ fn mid(reader: &mut Reader<'_>, memory: &mut Memory, encoding: Encoding) -> Resu
     let start = reader.read_int(memory)?.value as u32 as usize;
     let length = reader.read_int(memory)?.value as u32 as usize;
     let (from, to) = match encoding {
-        Encoding::ShiftJis => (start, start.saturating_add(length)),
+        Encoding::ShiftJis | Encoding::Gbk => (start, start.saturating_add(length)),
         Encoding::Utf8 => {
             let from = skip_chars(&source, 0, start, encoding);
             (from, skip_chars(&source, from, length, encoding))
@@ -641,6 +643,7 @@ mod tests {
         assert!(!failed);
         assert_eq!(full_width(-1_234_567_890, Encoding::ShiftJis), &*wide);
         assert_eq!(full_width(0, Encoding::ShiftJis), b"\x82\x4f");
+        assert_eq!(full_width(-9, Encoding::Gbk), b"\xa3\xad\xa3\xb9");
         assert_eq!(failure(&mut m, "itoa %0,1"), Error::Misplaced("itoa"));
         assert_eq!(failure(&mut m, "itoa2 %0,1"), Error::Misplaced("itoa2"));
     }
