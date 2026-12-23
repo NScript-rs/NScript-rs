@@ -16,6 +16,7 @@ in a running game and menus do not yet.
 | `crates/vm` | Interpreter: variables, control flow and calculation. Everything else goes to the host as events. |
 | `crates/engine` | Runs a game without a window: images, text, effects, waits, buttons and choices. |
 | `crates/render` | Software compositor: sprites, layers, blending and transitions. |
+| `crates/gpu` | The same drawing on a graphics card with wgpu, and window output. |
 | `crates/text` | Fonts, line breaking, ruby and the waits inside text. |
 | `crates/audio` | Sound decoding and mixing. |
 | `crates/saves` | Reads and writes the save files of the original engines. |
@@ -41,6 +42,14 @@ Games without a `default.ttf` in their folder use a Japanese or Chinese font of 
 cargo test --workspace
 cargo clippy --workspace --all-targets
 cargo fmt --all
+```
+
+The tests of `crates/gpu` compare the graphics card with the software compositor. They are
+skipped where there is no driver; `mesa-vulkan-drivers` has one that needs no card. To time
+both on your computer:
+
+```sh
+cargo run --release -p nscript-gpu --example speed
 ```
 
 Do not commit game data. Tests that need a real game read its location from an

@@ -1,0 +1,17 @@
+[package]
+name = "nscript-gpu"
+description = "Draws NScripter scenes on a graphics card"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+bytemuck = "1"
+nscript-render = { path = "../render" }
+pollster = "0.4"
+wgpu = "31.0.1"
