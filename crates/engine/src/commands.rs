@@ -31,7 +31,7 @@ pub(crate) fn hides_text(command: &str) -> bool {
     #[rustfmt::skip]
     let hides = matches!(
         command,
-        "bg" | "ld" | "cl" | "humanorder" | "print" | "lsp" | "lsph" | "lsp2" | "lsph2" | "lsp2add"
+        "bg" | "ld" | "cl" | "tal" | "humanorder" | "print" | "lsp" | "lsph" | "lsp2" | "lsph2" | "lsp2add"
             | "lsph2add" | "lsp2sub" | "lsph2sub" | "csp" | "csp2" | "vsp" | "vsp2" | "msp" | "msp2"
             | "logsp" | "logsp2" | "logsp2utf" | "amsp" | "amsp2" | "btnwait" | "btnwait2"
             | "selectbtnwait"
@@ -76,7 +76,7 @@ impl Engine {
             "pretextgosub" => self.tag_routine = Some(a.bytes(0).to_vec()),
             "usewheel" => self.uses_wheel = true,
             "useescspc" => self.uses_escape = true,
-            "getcursor" => self.uses_cursor = true,
+            "getcursor" | "bcursor" => self.uses_cursor = true,
 
             "bg" => {
                 let name = background_name(args.first());
@@ -85,7 +85,7 @@ impl Engine {
                 self.set_background(&name);
                 self.effect_from(args.get(1));
             }
-            "bgcopy" => {
+            "bgcopy" | "bgcpy" => {
                 self.scene.background = self.screen.clone();
             }
             "ld" => {
@@ -261,7 +261,7 @@ impl Engine {
                 }
             }
             "btn" => self.add_image_button(a),
-            "spbtn" | "cellcheckspbtn" => {
+            "spbtn" | "existspbtn" | "cellcheckspbtn" => {
                 let (first, last, rest) = a.range(2);
                 let present = self
                     .sprites_mut(false, first, last)
@@ -276,8 +276,9 @@ impl Engine {
             }
             "exbtn_d" | "bdef" => self.buttons.on_leave = Some(a.bytes(0).to_vec()),
             "btntime" | "btntime2" | "btime" => self.button_time = Some(a.int(0)),
-            "btnwait" | "btnwait2" | "textbtnwait" | "selectbtnwait" => {
-                self.wait_for_button(name, a.target(0).cloned())?;
+            "btnwait" | "btnwait2" | "textbtnwait" | "selectbtnwait" | "bexec" => {
+                let targets = [0, 1].map(|i| a.target(i).cloned());
+                self.wait_for_button(name, targets)?;
             }
             "getbtntimer" => self.store(a.target(0), self.button_wait_time)?,
             "getmousepos" => {
@@ -348,6 +349,8 @@ impl Engine {
                 || self.save_command(name, a)?
                 || self.menu_command(name, a)?
                 || self.extra_command(name, a)?
+                || self.key_command(name, a)?
+                || self.rare_command(name, a, args)?
                 || self.draw_command(name, a)?
                 || self.movie_command(name, a)?
                 || self.skip_command(name, a)? => {}
@@ -373,7 +376,7 @@ impl Engine {
         }
     }
 
-    fn effect_from(&mut self, arg: Option<&ArgValue>) {
+    pub(crate) fn effect_from(&mut self, arg: Option<&ArgValue>) {
         let effect = self.effects.resolve(arg);
         self.start_effect(&effect);
     }
@@ -620,21 +623,27 @@ impl Engine {
         self.buttons.add(Button {
             number,
             area,
-            look: Look::Sprite { sprite, on_enter },
+            look: Look::Sprite {
+                sprite,
+                on_enter,
+                on_leave: None,
+                on_press: None,
+            },
         });
     }
 
-    fn wait_for_button(&mut self, command: &str, target: Option<VarRef>) -> Result<()> {
+    fn wait_for_button(&mut self, command: &str, targets: [Option<VarRef>; 2]) -> Result<()> {
         let any_click = command == "textbtnwait";
         let skips_wait = self.skips.to_page_end && self.text_wait == TextWait::Click;
-        if any_click && (self.is_skipping() || skips_wait) {
-            return self.store(target.as_ref(), 0);
+        let all_keys = command == "bexec";
+        if (any_click || all_keys) && (self.is_skipping() || skips_wait) {
+            let by_key = self.control_held && !self.skipping;
+            self.extras.set_key(if by_key { b"CTRL" } else { b"SKIP" });
+            return self.store_button(&targets, if all_keys { -1 } else { 0 }, all_keys);
         }
         self.skipping = false;
         for button in self.buttons.list.clone() {
-            if let Look::Sprite { sprite, .. } = button.look {
-                self.show_cell(sprite, 0);
-            }
+            self.show_released(&button.look);
         }
         if let Some(control) = self.buttons.on_leave.clone() {
             self.run_control(&control);
@@ -647,7 +656,8 @@ impl Engine {
             late_number = 0;
         }
         self.wait = Wait::Button {
-            target,
+            targets,
+            all_keys,
             clears: command == "btnwait",
             deadline: time.map(|t| self.now + t as u64),
             late_number,
@@ -710,7 +720,7 @@ fn read_choices(kind: ChoiceKind, args: &[ArgValue]) -> Choices {
 }
 
 /// Index of a portrait in `Engine::portraits`. `None` for `a`, which is all of them.
-fn place_of(word: &[u8]) -> Option<usize> {
+pub(crate) fn place_of(word: &[u8]) -> Option<usize> {
     match word.first()? {
         b'l' => Some(0),
         b'c' => Some(1),

@@ -41,8 +41,9 @@ impl Painter {
         if self.is_line_full(pen, 0.0) {
             self.wrap_grid(pen);
         }
+        let (x, y) = self.position(pen);
+        pen.last = (x, y);
         if let Some(target) = target {
-            let (x, y) = self.position(pen);
             self.draw(target, pen, ch, x, y);
         }
         pen.along += self.width_grid(pen, ch, length);

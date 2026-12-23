@@ -207,9 +207,18 @@ impl Engine {
                 }
             }
             "erasetextwindow" => self.window_hiding = a.int(0),
-            "texton" if !self.text_shown => self.show_window(true),
-            "textoff" if self.text_shown => self.show_window(false),
-            "texton" | "textoff" => {}
+            "texton" | "textoff" => {
+                let shown = name == "texton";
+                let chip = self.extras.window_sprite;
+                if let Some(sprite) = chip.and_then(|n| self.scene.sprites.get_mut(&n)) {
+                    sprite.visible = shown;
+                }
+                if shown != self.text_shown {
+                    self.show_window(shown);
+                } else if chip.is_some() {
+                    self.redraw_all();
+                }
+            }
             "textclear" => self.new_page(),
 
             "br" => self.text.br(),
@@ -412,7 +421,7 @@ impl Engine {
 
     /// The characters of a string argument. One mark for half-width text at the start does not
     /// count.
-    fn characters(&self, text: &[u8]) -> Vec<char> {
+    pub(crate) fn characters(&self, text: &[u8]) -> Vec<char> {
         let text = text.strip_prefix(b"^").unwrap_or(text);
         self.decode(text).chars().collect()
     }
@@ -631,6 +640,10 @@ impl Engine {
     pub(crate) fn end_text_click(&mut self, new_page: bool) {
         self.text_settings.next_character = self.now;
         self.text_settings.characters = 0;
+        self.extras.page_has_text = false;
+        if self.extras.tag_for_page && !new_page {
+            self.text.end_line();
+        }
         if new_page {
             self.new_page();
         } else if let Some(area) = self.text_settings.cursor_area.take() {

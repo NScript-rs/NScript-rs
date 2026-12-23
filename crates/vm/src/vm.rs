@@ -167,6 +167,15 @@ impl Vm {
         self.frames.len()
     }
 
+    /// Whether the script goes on with this command after the present subroutine.
+    pub fn returns_to(&self, command: &[u8]) -> bool {
+        let Some(Frame::Call { next, .. }) = self.frames.last() else {
+            return false;
+        };
+        let text = self.text.get(*next..).unwrap_or_default();
+        text.trim_ascii_start().starts_with(command)
+    }
+
     /// Goes on at a label, given with or without `*`.
     pub fn goto(&mut self, label: &[u8]) -> Result<()> {
         let name = label.strip_prefix(b"*").unwrap_or(label);

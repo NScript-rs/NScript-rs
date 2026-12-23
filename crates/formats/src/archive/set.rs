@@ -96,6 +96,15 @@ impl ArchiveSet {
         Ok(())
     }
 
+    /// Adds the archives of `other` that are not in this set yet, to be searched last.
+    pub fn append(&mut self, other: Self) {
+        for (path, archive) in other.archives {
+            if !self.archives.iter().any(|(known, _)| *known == path) {
+                self.archives.push((path, archive));
+            }
+        }
+    }
+
     pub fn contains(&self, name: &[u8]) -> bool {
         self.archives.iter().any(|(_, a)| a.find(name).is_some())
     }

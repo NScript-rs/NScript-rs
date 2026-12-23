@@ -13,11 +13,11 @@ use nscript_text::{Extent, Style};
 use nscript_vm::Result;
 
 use crate::{
-    Engine, Input, Key, Request,
+    Engine, Input, Request,
     args::Args,
     buttons::Look,
     effect::Effects,
-    engine::Wait,
+    keys::ButtonKeys,
     menu::MenuSettings,
     saving::Saving,
     text::{hex, still},
@@ -29,13 +29,20 @@ const EFFECT: usize = 1;
 const VOICE: usize = 2;
 
 pub(crate) struct Extras {
-    /// `getenter`, `gettab`, `getpage`, `getfunction` and `btndown`. They last for one wait
-    /// for a button.
-    keys: ButtonKeys,
+    /// `getenter` and similar commands. They last for one wait for a button.
+    pub(crate) keys: ButtonKeys,
+    /// The last key, button or other reason that ended a wait, for `checkkey` and `bexec`.
+    pub(crate) last_key: Vec<u8>,
     /// `transbtn`: transparent parts of a button cannot be clicked.
     transparent_buttons: bool,
     /// The left button is down.
-    held: bool,
+    pub(crate) held: bool,
+    /// `pagetag`: only the first tag of a page counts.
+    pub(crate) tag_for_page: bool,
+    /// The page has text since the last wait for a click.
+    pub(crate) page_has_text: bool,
+    /// `windowchip`: a sprite that belongs to the text window.
+    pub(crate) window_sprite: Option<u32>,
     fullscreen: bool,
     /// `langjp` and `langen`: the language that the script is writing now. `None` is both.
     written: Option<Language>,
@@ -51,19 +58,14 @@ pub(crate) struct Extras {
     old_tags: Vec<Vec<u8>>,
 }
 
-#[derive(Default)]
-struct ButtonKeys {
-    enter: bool,
-    tab: bool,
-    page: bool,
-    function: bool,
-    press: bool,
-}
-
 impl Default for Extras {
     fn default() -> Self {
         Self {
             keys: ButtonKeys::default(),
+            last_key: Vec::new(),
+            tag_for_page: false,
+            page_has_text: false,
+            window_sprite: None,
             transparent_buttons: false,
             held: false,
             fullscreen: false,
@@ -82,6 +84,10 @@ impl Extras {
     /// A wait for a button is over.
     pub(crate) fn end_button_wait(&mut self) {
         self.keys = ButtonKeys::default();
+    }
+
+    pub(crate) fn set_key(&mut self, name: &[u8]) {
+        self.last_key = name.to_vec();
     }
 
     /// `btndef`.
@@ -185,9 +191,9 @@ impl Engine {
                 let text = plain_text(self.text.page(), false);
                 self.store_str(a.target(0), text)?;
             }
-            "getlog" => {
+            "getlog" | "getlogtext" => {
                 let page = self.log_page(a.int(1));
-                let text = page.map_or_else(Vec::new, |page| plain_text(page, true));
+                let text = page.map_or_else(Vec::new, |page| plain_text(page, name == "getlog"));
                 self.store_str(a.target(0), text)?;
             }
             "checkpage" => {
@@ -228,12 +234,7 @@ impl Engine {
             // These are about the page of the language that is not shown, which is not kept.
             "textclear" | "lookbackflush" if self.writes_hidden() => {}
 
-            "getenter" => self.extras.keys.enter = true,
-            "gettab" => self.extras.keys.tab = true,
-            "getpage" => self.extras.keys.page = true,
-            "getfunction" => self.extras.keys.function = true,
-            "btndown" => self.extras.keys.press = a.int(0) == 1,
-            "transbtn" => self.extras.transparent_buttons = true,
+            "transbtn" | "btrans" => self.extras.transparent_buttons = true,
             "spstr" => self.run_control(a.bytes(0)),
             "movemousecursor" => {
                 let (x, y) = (a.int(0), a.int(1));
@@ -292,9 +293,10 @@ impl Engine {
 
             // Accepted without effect, on purpose. They are about things that this engine
             // does by itself or does not have. `shell` must never open what a script names.
-            "nsa" | "ns2" | "ns3" | "versionstr" | "killmenu" | "defaultfont" | "errorsave"
-            | "h_rendering" | "vsp_when" | "dsound" | "mode_wave_demo" | "menu_waveon"
-            | "automode" | "steamsetachieve" | "say" | "texec2" | "mode_ext" | "shell" => {}
+            "nsa" | "ns2" | "ns3" | "sar" | "soundpressplgin" | "spi" | "ofscopy"
+            | "versionstr" | "killmenu" | "defaultfont" | "errorsave" | "h_rendering"
+            | "vsp_when" | "dsound" | "mode_wave_demo" | "menu_waveon" | "automode"
+            | "steamsetachieve" | "say" | "texec2" | "mode_ext" | "shell" => {}
             _ => return Ok(false),
         }
         Ok(true)
@@ -433,46 +435,6 @@ impl Engine {
             }
         }
         best.1
-    }
-
-    /// Input that only some commands ask for. Returns whether it is used up.
-    pub(crate) fn extra_input(&mut self, input: Input) -> bool {
-        let waits = matches!(self.wait, Wait::Button { .. });
-        let number = match input {
-            Input::MouseDown => {
-                self.extras.held = true;
-                if waits && self.extras.keys.press {
-                    self.press_under_pointer();
-                }
-                return true;
-            }
-            // A drag reports every movement.
-            Input::Move { x, y } if waits && self.extras.held && self.extras.keys.press => {
-                (self.pointer.x, self.pointer.y) = (x, y);
-                self.update_hover();
-                self.press_under_pointer();
-                return true;
-            }
-            Input::Click => {
-                self.extras.held = false;
-                return false;
-            }
-            Input::Press(Key::Enter) if self.extras.keys.enter => -19,
-            Input::Press(Key::Tab) if self.extras.keys.tab => -20,
-            Input::Press(Key::PageUp) if self.extras.keys.page => -12,
-            Input::Press(Key::PageDown) if self.extras.keys.page => -13,
-            Input::Press(Key::F(n @ 1..=12)) if self.extras.keys.function => -20 - i32::from(n),
-            _ => return false,
-        };
-        if waits {
-            self.press_button(number);
-        }
-        waits
-    }
-
-    fn press_under_pointer(&mut self) {
-        let over = self.buttons.over.and_then(|i| self.buttons.list.get(i));
-        self.press_button(over.map_or(0, |button| button.number));
     }
 }
 

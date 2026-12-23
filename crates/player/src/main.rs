@@ -244,6 +244,8 @@ impl Player {
             WindowKey::Named(NamedKey::PageUp) => Key::PageUp,
             WindowKey::Named(NamedKey::PageDown) => Key::PageDown,
             WindowKey::Named(NamedKey::Tab) => Key::Tab,
+            WindowKey::Named(NamedKey::Insert) => Key::Insert,
+            WindowKey::Named(NamedKey::Shift) => Key::Shift,
             WindowKey::Named(NamedKey::F1) => Key::F(1),
             WindowKey::Named(NamedKey::F2) => Key::F(2),
             WindowKey::Named(NamedKey::F3) => Key::F(3),
@@ -257,6 +259,13 @@ impl Player {
             WindowKey::Named(NamedKey::F12) => Key::F(12),
             WindowKey::Character(c) if c.eq_ignore_ascii_case("s") => Key::S,
             WindowKey::Character(c) if c.eq_ignore_ascii_case("a") => Key::A,
+            WindowKey::Character(c) => match c.as_bytes() {
+                [digit @ b'0'..=b'9'] => Key::Digit(digit - b'0'),
+                [letter] if letter.is_ascii_alphabetic() => {
+                    Key::Letter(letter.to_ascii_uppercase())
+                }
+                _ => return,
+            },
             _ => return,
         };
         self.input(Input::Press(key));
@@ -303,6 +312,7 @@ impl ApplicationHandler for Player {
             } => match button {
                 MouseButton::Left => self.input(Input::Click),
                 MouseButton::Right => self.input(Input::RightClick),
+                MouseButton::Middle => self.input(Input::MiddleClick),
                 _ => {}
             },
             WindowEvent::MouseWheel { delta, .. } => {

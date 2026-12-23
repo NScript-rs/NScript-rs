@@ -7,10 +7,13 @@ use nscript_render::{Rect, Sprite};
 #[derive(Clone, Debug)]
 pub(crate) enum Look {
     /// `spbtn`: the sprite shows its second cell under the pointer. `on_enter` is the control
-    /// string of `exbtn`.
+    /// string of `exbtn`. `bsp` also has one for when the pointer is elsewhere, and one for a
+    /// press.
     Sprite {
         sprite: u32,
         on_enter: Option<Vec<u8>>,
+        on_leave: Option<Vec<u8>>,
+        on_press: Option<Vec<u8>>,
     },
     /// `btn`: this image appears under the pointer.
     Image(Sprite),
@@ -173,6 +176,8 @@ mod tests {
                 look: Look::Sprite {
                     sprite: 0,
                     on_enter: None,
+                    on_leave: None,
+                    on_press: None,
                 },
             });
         }

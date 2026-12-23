@@ -230,6 +230,16 @@ impl TextWindow {
         })
     }
 
+    /// Top left corner of the character before the next one. Not for Ponscripter's layout.
+    pub fn last_character(&self) -> (i32, i32) {
+        self.pen.last
+    }
+
+    /// Whether `lines` or fewer lines are left on the page, counting the present one.
+    pub fn is_page_ending(&self, lines: i32) -> bool {
+        self.painter.is_page_ending(&self.pen, lines)
+    }
+
     /// Place of the next character as `locate` counts it.
     pub fn place(&self) -> (i32, i32) {
         let pen = &self.pen;

@@ -86,7 +86,10 @@ pub(crate) enum Wait {
         until: u64,
     },
     Button {
-        target: Option<VarRef>,
+        /// `bexec` can have two.
+        targets: [Option<VarRef>; 2],
+        /// `bexec`: every key ends the wait, and a target can be a string with its name.
+        all_keys: bool,
         clears: bool,
         deadline: Option<u64>,
         /// The result if the time runs out.
@@ -426,10 +429,13 @@ impl Engine {
                 self.postponed = Some(event);
             }
             Event::Text { mut text, mode } => {
+                self.extras.page_has_text = true;
                 self.note_text(&mut text);
                 self.feed_text(text, mode);
             }
             Event::Newline => self.text.end_line(),
+            // With `pagetag` only a tag at the start of a page counts.
+            Event::Pretext(_) if self.extras.tag_for_page && self.extras.page_has_text => {}
             Event::Pretext(tag) => {
                 self.extras.set_tag(&tag);
                 if let Some(label) = self.tag_routine.clone() {
@@ -502,6 +508,7 @@ impl Engine {
                 ..
             } if *deadline <= self.now => {
                 let number = *late_number;
+                self.extras.set_key(b"TIMEOUT");
                 self.press_button(number);
             }
             _ => {}
@@ -665,10 +672,6 @@ impl Engine {
             Input::WheelUp if matches!(self.wait, Wait::TextClick { .. }) => {
                 self.open_menu(Page::Log(self.saving.pages.len().wrapping_sub(1)));
             }
-            Input::WheelUp | Input::Press(Key::Left) if self.uses_wheel => self.press_special(-2),
-            Input::WheelDown | Input::Press(Key::Right) if self.uses_wheel => {
-                self.press_special(-3);
-            }
             Input::WheelDown => {
                 if matches!(self.wait, Wait::TextClick { .. }) {
                     self.click(true);
@@ -676,13 +679,9 @@ impl Engine {
             }
             Input::Press(Key::S) => self.start_skipping(),
             Input::Press(Key::A) => self.start_automatic(),
-            Input::Press(Key::Up) if self.uses_cursor => self.press_special(-40),
-            Input::Press(Key::Right) if self.uses_cursor => self.press_special(-41),
-            Input::Press(Key::Down) if self.uses_cursor => self.press_special(-42),
-            Input::Press(Key::Left) if self.uses_cursor => self.press_special(-43),
             Input::Press(Key::Up) => self.move_to_button(1),
             Input::Press(Key::Down) => self.move_to_button(-1),
-            Input::MouseDown | Input::WheelUp | Input::Press(_) => {}
+            Input::MouseDown | Input::MiddleClick | Input::WheelUp | Input::Press(_) => {}
         }
     }
 
@@ -797,25 +796,22 @@ impl Engine {
         }
     }
 
-    fn press_special(&mut self, number: i32) {
-        if matches!(self.wait, Wait::Button { .. }) {
-            self.press_button(number);
-        }
-    }
-
     /// Ends `btnwait` and similar commands with this result.
     pub(crate) fn press_button(&mut self, number: i32) {
-        let Wait::Button { target, clears, .. } = std::mem::replace(&mut self.wait, Wait::Nothing)
+        let Wait::Button {
+            targets,
+            all_keys,
+            clears,
+            ..
+        } = std::mem::replace(&mut self.wait, Wait::Nothing)
         else {
             return;
         };
         self.extras.end_button_wait();
         let elapsed = self.now - self.button_wait_start;
         self.button_wait_time = i32::try_from(elapsed).unwrap_or(i32::MAX);
-        if let Some(target) = target {
-            // The interpreter checked the variable when it read the arguments.
-            let _ = self.vm.memory_mut().set_number(&target, 0, number);
-        }
+        // The interpreter checked the variables when it read the arguments.
+        let _ = self.store_button(&targets, number, all_keys);
         if clears && number >= 1 {
             self.buttons.clear();
         }
@@ -885,15 +881,20 @@ impl Engine {
         if over.is_some() {
             self.hover_sound();
         }
-        if let Some(Look::Sprite { sprite, .. }) = before.map(|b| b.look) {
-            self.show_cell(sprite, 0);
+        if let Some(button) = before {
+            self.show_released(&button.look);
         }
         if let Some(control) = self.buttons.on_leave.clone() {
             self.run_control(&control);
         }
         let after = over.and_then(|i| self.buttons.list.get(i)).cloned();
-        if let Some(Look::Sprite { sprite, on_enter }) = after.map(|b| b.look) {
-            self.show_cell(sprite, 1);
+        if let Some(Look::Sprite {
+            sprite, on_enter, ..
+        }) = after.map(|b| b.look)
+        {
+            if on_enter.is_none() || !matches!(self.wait, Wait::Button { all_keys: true, .. }) {
+                self.show_cell(sprite, 1);
+            }
             if let Some(control) = on_enter {
                 self.run_control(&control);
             }

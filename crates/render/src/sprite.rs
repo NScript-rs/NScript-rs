@@ -192,6 +192,36 @@ impl Sprite {
         true
     }
 
+    /// `sp_rgb_gradation`: replaces the pixels of the colour `key`, from `upper` in the
+    /// highest row that has one to `lower` in the lowest.
+    pub fn fill_gradation(&mut self, key: [u8; 3], upper: [i32; 3], lower: [i32; 3], alpha: u8) {
+        let width = self.image.width().max(1) as usize;
+        let key = crate::rgb(key[0], key[1], key[2]) & 0xff_ffff;
+        let is_key = |p: &u32| p & 0xff_ffff == key;
+        let rows = || {
+            self.image
+                .pixels()
+                .chunks_exact(width)
+                .map(|row| row.iter().any(is_key))
+        };
+        let Some(first) = rows().position(|has| has) else {
+            return;
+        };
+        let last = rows().rposition(|has| has).unwrap_or(first);
+        let height = (last - first).max(1) as i64;
+        let rows = self.image.pixels_mut().chunks_exact_mut(width);
+        for (i, row) in rows.enumerate().take(last + 1).skip(first) {
+            let channel = |n: usize| {
+                let (from, to) = (i64::from(upper[n]), i64::from(lower[n]));
+                ((to - from) * (i - first) as i64 / height + from) as u8
+            };
+            let color = u32::from_be_bytes([alpha, channel(0), channel(1), channel(2)]);
+            row.iter_mut()
+                .filter(|p| is_key(p))
+                .for_each(|p| *p = color);
+        }
+    }
+
     /// The alpha of the current cell under a screen position, for transparent buttons.
     /// Rotation and scaling are ignored, as in ONScripter.
     pub fn alpha_at(&self, x: i32, y: i32) -> u8 {

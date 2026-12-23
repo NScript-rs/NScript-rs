@@ -110,6 +110,8 @@ pub(crate) struct Pen {
     pub across: i32,
     /// Extra pixels along the line that ruby needed.
     pub offset: i32,
+    /// Where the last character was drawn.
+    pub last: (i32, i32),
     /// Lines leave room for ruby.
     pub ruby: bool,
     /// 1 is italic, 2 bold, 4 sans serif.
@@ -122,12 +124,14 @@ pub(crate) struct Pen {
 
 impl Pen {
     pub fn new(style: Style) -> Self {
+        let last = (style.x, style.y);
         Self {
             style: style.bounded(),
             vertical: false,
             along: 0.0,
             across: 0,
             offset: 0,
+            last,
             ruby: false,
             face: 0,
             inline_size: 0,

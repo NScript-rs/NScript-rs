@@ -667,6 +667,8 @@ impl Engine {
                         let look = Look::Sprite {
                             sprite,
                             on_enter: None,
+                            on_leave: None,
+                            on_press: None,
                         };
                         let area = crate::engine::area_of(image);
                         self.buttons.add(Button { number, area, look });

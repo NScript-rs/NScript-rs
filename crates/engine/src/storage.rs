@@ -126,4 +126,12 @@ impl Assets for Files {
         let own = self.assets.read(name);
         own.or_else(|| self.storage.read(name))
     }
+
+    fn add_archive_dir(&mut self, name: &[u8]) {
+        self.assets.add_archive_dir(name);
+    }
+
+    fn add_sar(&mut self, name: &[u8]) {
+        self.assets.add_sar(name);
+    }
 }

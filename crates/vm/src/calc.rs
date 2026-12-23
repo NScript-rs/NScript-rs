@@ -144,7 +144,7 @@ pub(crate) fn run(
             let value = reader.read_str(memory)?.value;
             memory.add_str_alias(alias, value);
         }
-        b"split" => split(reader, memory, encoding)?,
+        b"split" | b"splitstring" => split(reader, memory, encoding)?,
         _ => return Ok(false),
     }
     Ok(true)

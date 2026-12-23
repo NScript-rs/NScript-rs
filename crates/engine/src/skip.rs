@@ -18,8 +18,9 @@ pub(crate) struct Skips {
     stops_at_new: bool,
     /// `menu_click_page`: text only waits at the end of a page.
     pub to_page_end: bool,
-    /// `linepage`: a page ends with each line.
-    page_for_line: bool,
+    /// `linepage`: a page ends with each line. With `linepage2` it does so when only this many
+    /// lines are left, and the others end in a wait for a click.
+    page_for_line: Option<i32>,
     trap: Trap,
 }
 
@@ -29,7 +30,7 @@ impl Default for Skips {
             read: None,
             stops_at_new: true,
             to_page_end: false,
-            page_for_line: false,
+            page_for_line: None,
             trap: Trap::default(),
         }
     }
@@ -55,7 +56,11 @@ impl Engine {
             "kidokumode" => self.skips.stops_at_new = a.int(0) == 1,
             "menu_click_page" => self.skips.to_page_end = true,
             "menu_click_def" => self.skips.to_page_end = false,
-            "linepage" => self.skips.page_for_line = true,
+            "linepage" => self.skips.page_for_line = Some(i32::MAX),
+            "linepage2" => {
+                self.skips.page_for_line = Some(a.int(0));
+                self.text.rules_mut().click_page_lines = a.int(0);
+            }
             "trap" | "lr_trap" | "r_trap" | "trap2" | "lr_trap2" => {
                 let trap = &mut self.skips.trap;
                 if a.is_word(0, b"off") {
@@ -132,8 +137,11 @@ impl Engine {
 
     /// Text begins. Remembers that it was read, and stops skipping if it is new.
     pub(crate) fn note_text(&mut self, text: &mut Vec<u8>) {
-        if self.skips.page_for_line && text.last() != Some(&b'\\') {
-            text.push(b'\\');
+        if let Some(lines) = self.skips.page_for_line
+            && text.last() != Some(&b'\\')
+        {
+            let is_last = lines == i32::MAX || self.text.is_page_ending(lines);
+            text.push(if is_last { b'\\' } else { b'@' });
         }
         let Some(read) = &mut self.skips.read else {
             return;

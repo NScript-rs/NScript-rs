@@ -12,6 +12,7 @@ pub enum Input {
     /// The left button goes down. [`Input::Click`] follows when it comes up.
     MouseDown,
     RightClick,
+    MiddleClick,
     WheelUp,
     WheelDown,
     Press(Key),
@@ -37,4 +38,10 @@ pub enum Key {
     S,
     /// `a`, which turns pages by itself until the next key or click.
     A,
+    /// Another letter, as a capital.
+    Letter(u8),
+    /// 0 to 9.
+    Digit(u8),
+    Insert,
+    Shift,
 }

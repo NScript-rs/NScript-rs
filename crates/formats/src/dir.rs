@@ -2,7 +2,7 @@
 
 //! A game directory: loose files first, then archives.
 
-use crate::archive::{ArchiveSet, ArchiveSetOptions, Compression, decompress};
+use crate::archive::{ArchiveKind, ArchiveSet, ArchiveSetOptions, Compression, decompress};
 use crate::{KeyTable, Result, Script, ScriptOptions, load_script};
 use encoding_rs::Encoding;
 use std::{fs, path::PathBuf};
@@ -90,12 +90,17 @@ impl GameDir {
 pub struct GameFiles {
     dir: GameDir,
     archives: ArchiveSet,
+    options: ArchiveSetOptions,
 }
 
 impl GameFiles {
     pub fn open(dir: GameDir, options: &ArchiveSetOptions) -> Result<Self> {
         let archives = ArchiveSet::open(&dir, options)?;
-        Ok(Self { dir, archives })
+        Ok(Self {
+            dir,
+            archives,
+            options: options.clone(),
+        })
     }
 
     pub fn dir(&self) -> &GameDir {
@@ -104,6 +109,26 @@ impl GameFiles {
 
     pub fn archives_mut(&mut self) -> &mut ArchiveSet {
         &mut self.archives
+    }
+
+    /// Also searches the archives in this directory of the game (`nsadir`).
+    pub fn add_archive_dir(&mut self, name: &[u8]) -> Result<()> {
+        let options = ArchiveSetOptions {
+            nsa_dir: Some(name.to_vec()),
+            ..self.options.clone()
+        };
+        self.archives.append(ArchiveSet::open(&self.dir, &options)?);
+        Ok(())
+    }
+
+    /// Also searches this SAR archive (`arc`). A missing file is not an error.
+    pub fn add_sar(&mut self, name: &[u8]) -> Result<()> {
+        if let Some(path) = self.dir.resolve(name) {
+            let mut set = ArchiveSet::default();
+            set.add(path, ArchiveKind::Sar, 0, &self.options)?;
+            self.archives.append(set);
+        }
+        Ok(())
     }
 
     pub fn exists(&self, name: &[u8]) -> bool {
@@ -126,7 +151,7 @@ impl GameFiles {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::archive::{ArchiveKind, Ns2Order, tests::build};
+    use crate::archive::{Ns2Order, tests::build};
     use encoding_rs::SHIFT_JIS;
     use std::sync::atomic::{AtomicU32, Ordering};
 
