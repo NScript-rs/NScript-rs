@@ -583,26 +583,45 @@ impl Reader<'_> {
     /// try without that rule, which must use up the whole command. It is still stricter than
     /// the engines, which often accept a missing argument too.
     pub fn read_args(&mut self, shape: &Shape, env: &dyn Env) -> Result<Option<Vec<ArgValue>>> {
+        let passes: &[Pass] = match self.dialect.is_ponscripter() {
+            true => &[Pass::Strict],
+            false => &[Pass::Strict, Pass::Lax],
+        };
+        self.read_forms(shape, env, passes)
+    }
+
+    /// Like [`Self::read_args`] for a command that ends too early: gives the arguments that are
+    /// there. To the original engines the missing ones are 0 or empty.
+    pub fn read_short_args(
+        &mut self,
+        shape: &Shape,
+        env: &dyn Env,
+    ) -> Result<Option<Vec<ArgValue>>> {
+        self.read_forms(shape, env, &[Pass::Short])
+    }
+
+    fn read_forms(
+        &mut self,
+        shape: &Shape,
+        env: &dyn Env,
+        passes: &[Pass],
+    ) -> Result<Option<Vec<ArgValue>>> {
         let Shape::Forms(forms) = shape else {
             return Ok(None);
         };
         let begin = self.clone();
         let mut fits = None;
-        let passes: &[bool] = match self.dialect.is_ponscripter() {
-            true => &[false],
-            false => &[false, true],
-        };
-        for &lax in passes {
+        for &pass in passes {
             for form in forms {
                 *self = begin.clone();
                 let mut values = Vec::new();
-                if !matches!(self.form(form, env, &mut values, lax), Ok(true)) {
+                if !matches!(self.form(form, env, &mut values, pass), Ok(true)) {
                     continue;
                 }
-                if !self.comma && matches!(self.byte(self.pos), None | Some(b'\n' | b':' | b';')) {
+                if self.command_ends() && (!self.comma || pass == Pass::Short) {
                     return Ok(Some(values));
                 }
-                if !lax {
+                if pass == Pass::Strict {
                     fits.get_or_insert((self.clone(), values));
                 }
             }
@@ -613,23 +632,27 @@ impl Reader<'_> {
         Ok(Some(values))
     }
 
+    fn command_ends(&self) -> bool {
+        matches!(self.byte(self.pos), None | Some(b'\n' | b':' | b';'))
+    }
+
     /// Reads the arguments of `form`, which are at the current position.
     fn form(
         &mut self,
         form: &Form,
         env: &dyn Env,
         values: &mut Vec<ArgValue>,
-        lax: bool,
+        pass: Pass,
     ) -> Result<bool> {
         for arg in form {
-            // Unless `lax`, everything but the first argument must follow a comma.
-            let ready = lax || values.is_empty() || self.comma;
+            let ready = pass == Pass::Lax || values.is_empty() || self.comma;
             match arg {
+                _ if pass == Pass::Short && self.command_ends() => return Ok(true),
                 Arg::Optional(group) | Arg::Repeat(group) => {
                     let mut again = ready;
                     while again {
                         let (before, count) = (self.clone(), values.len());
-                        if !self.form(group, env, values, lax)? {
+                        if !self.form(group, env, values, pass)? {
                             values.truncate(count);
                             *self = before;
                             break;
@@ -644,7 +667,7 @@ impl Reader<'_> {
                         let (before, count) = (self.clone(), values.len());
                         self.comma |= !found;
                         self.next_line();
-                        if !self.comma || !self.form(group, env, values, lax)? {
+                        if !self.comma || !self.form(group, env, values, pass)? {
                             values.truncate(count);
                             *self = before;
                             break;
@@ -755,6 +778,17 @@ impl Reader<'_> {
         let word = before.word(&mut pos);
         !word.is_empty() && env.str_alias(&word).is_none()
     }
+}
+
+/// How strict [`Reader::form`] is.
+#[derive(Clone, Copy, PartialEq)]
+enum Pass {
+    /// Everything but the first argument must follow a comma.
+    Strict,
+    /// Commas may be missing.
+    Lax,
+    /// Arguments may be missing at the end.
+    Short,
 }
 
 fn parse_color(text: &[u8]) -> Option<[u8; 3]> {
@@ -1024,6 +1058,26 @@ mod tests {
         assert_eq!(r.read_int(&env).unwrap().value, 5);
         assert!(r.eat(b"step"));
         assert_eq!(r.read_int(&env).unwrap().value, 2);
+    }
+
+    #[test]
+    fn short_args() {
+        let shape = "int,str,[int],int,int".parse().unwrap();
+        for (text, count) in [
+            ("1,\"a\"", 2),
+            ("1,\"a\", :x", 2),
+            ("", 0),
+            ("1,\"a\",2,3", 4),
+        ] {
+            let mut r = reader(text);
+            let values = r.read_short_args(&shape, &TestEnv::new()).unwrap();
+            assert_eq!(values.unwrap().len(), count, "{text}");
+        }
+        assert!(
+            reader("1,2")
+                .read_short_args(&shape, &TestEnv::new())
+                .is_err()
+        );
     }
 
     /// The arguments in a compact form, then `>` and the unread text.

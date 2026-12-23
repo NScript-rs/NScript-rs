@@ -7,6 +7,8 @@
 //! While a page of the menu is open, it takes the place of the text window, the buttons and
 //! the wait. They come back when it closes.
 
+use std::collections::BTreeMap;
+
 use nscript_render::{Rect, Sprite, Transparency, Window};
 use nscript_script::{Encoding, VarRef};
 use nscript_text::{Extent, PausedPage, Style};
@@ -41,6 +43,8 @@ const CHOICE_SELECT: usize = 2;
 /// What scripts can change about the menu.
 pub(crate) struct MenuSettings {
     style: Style,
+    /// `mode_saya`: "windowerase" also removes the sprites that are near.
+    erases_sprites: bool,
     window_color: [u8; 3],
     /// `menuselectcolor`: with the pointer on it, without, and for an empty slot.
     colors: [u32; 3],
@@ -66,6 +70,7 @@ pub(crate) struct MenuSettings {
 impl Default for MenuSettings {
     fn default() -> Self {
         Self {
+            erases_sprites: false,
             style: Style {
                 size: [26, 26],
                 space: [0, 2],
@@ -131,6 +136,8 @@ pub(crate) struct Menu {
     window: Option<Window>,
     text: PausedPage,
     text_shown: bool,
+    /// What `take_near_sprites` took: sprites, bars and numbers.
+    erased: [BTreeMap<u32, Sprite>; 3],
 }
 
 /// The engine's own words, in the language that the encoding of the game suggests.
@@ -196,6 +203,7 @@ impl Engine {
         let strings = |a: Args<'_>| (0..a.len()).map(|i| a.bytes(i).to_vec()).collect();
         let settings = &mut self.menu_settings;
         match name {
+            "mode_saya" => settings.erases_sprites = true,
             "rmenu" => {
                 let pairs =
                     (0..a.len() / 2).map(|i| (a.bytes(i * 2).to_vec(), a.bytes(i * 2 + 1).into()));
@@ -297,6 +305,7 @@ impl Engine {
                 window: self.window.clone(),
                 text: self.text.pause_page(),
                 text_shown: self.text_shown,
+                erased: Default::default(),
             });
         }
         let Some(menu) = &mut self.menu else {
@@ -324,10 +333,28 @@ impl Engine {
                     .show_page(&page, Some(self.menu_settings.log_color));
                 self.draw_log_buttons(index);
             }
-            Page::Erased => self.text_shown = false,
+            Page::Erased => {
+                self.text_shown = false;
+                if self.menu_settings.erases_sprites {
+                    self.take_near_sprites();
+                }
+            }
         }
         self.redraw_all();
         self.update_hover();
+    }
+
+    /// `mode_saya`: sprites 0 to 9, bars and numbers go away together with the text window.
+    fn take_near_sprites(&mut self) {
+        let Some(menu) = &mut self.menu else {
+            return;
+        };
+        let far = self.scene.sprites.split_off(&10);
+        menu.erased = [
+            std::mem::replace(&mut self.scene.sprites, far),
+            std::mem::take(&mut self.scene.bars),
+            std::mem::take(&mut self.scene.numbers),
+        ];
     }
 
     /// Goes back to what was there before the menu.
@@ -340,6 +367,10 @@ impl Engine {
                 sprite.visible = false;
             }
         }
+        let [mut sprites, bars, numbers] = menu.erased;
+        self.scene.sprites.append(&mut sprites);
+        self.scene.bars.extend(bars);
+        self.scene.numbers.extend(numbers);
         self.wait = menu.wait;
         // The game's own time stood still.
         if let Wait::TextClick {

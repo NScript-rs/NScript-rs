@@ -393,6 +393,11 @@ impl Engine {
 
     fn handle(&mut self, event: Event) -> Result<()> {
         self.show_new_text();
+        match event {
+            Event::Text { .. } if self.hides_text() => return Ok(()),
+            Event::Newline if self.hides_line_end() => return Ok(()),
+            _ => {}
+        }
         let begins_page = match &event {
             Event::Text { .. } => true,
             Event::Command { name, .. } => crate::commands::shows_text(name),

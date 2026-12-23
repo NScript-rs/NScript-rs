@@ -5,9 +5,10 @@
 //! `cargo run -p nscript-engine --example autoplay -- <game directory> <output directory> <font file> [choices]`
 //!
 //! `choices` is a list of numbers with commas between them. Each choice or set of buttons takes
-//! the next one, counted from 1, and the first when the list is used up. A picture is saved
-//! when the screen has changed at a choice, or has changed much at another wait. It stops
-//! after 20,000 waits.
+//! the next one, counted from 1, and the last number again when the list is used up. 0 clicks
+//! beside all buttons. Without a list it is always the first. A picture is saved when the
+//! screen has changed at a choice, or has changed much at another wait. It stops after 20,000
+//! waits.
 
 use std::{
     env,
@@ -38,6 +39,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         .filter(|c| !c.is_empty());
     let choices: Vec<usize> = choices.map(str::parse).collect::<Result<_, _>>()?;
     let mut choices = choices.into_iter();
+    let mut choice = 1;
 
     let mut engine = Engine::open(root.as_ref(), 1, |_| {
         let font = fs::read(font).ok().and_then(Font::new);
@@ -89,8 +91,9 @@ fn main() -> Result<(), Box<dyn Error>> {
             Waiting::Button(buttons) => {
                 let mut buttons = buttons;
                 buttons.sort_by_key(|(number, _)| *number);
-                let choice = choices.next().unwrap_or(1).max(1) - 1;
-                let (number, area) = match buttons.get(choice) {
+                choice = choices.next().unwrap_or(choice);
+                let button = choice.checked_sub(1).and_then(|i| buttons.get(i));
+                let (number, area) = match button {
                     Some((number, area)) => (*number, Some(*area)),
                     None => (0, None),
                 };

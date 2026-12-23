@@ -293,7 +293,12 @@ impl Vm {
         if matches!(command.shape, Shape::Special) {
             return Ok(self.unsupported(name, reader));
         }
-        let Some(mut args) = reader.read_args(&command.shape, &self.memory)? else {
+        let args = reader.read_args(&command.shape, &self.memory);
+        let args = args.or_else(|error| {
+            let short = reader.read_short_args(&command.shape, &self.memory);
+            short.map_err(|_| error)
+        });
+        let Some(mut args) = args? else {
             return Ok(self.unsupported(name, reader));
         };
         self.pos = reader.pos();

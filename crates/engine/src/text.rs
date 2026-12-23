@@ -143,13 +143,34 @@ pub(crate) fn new_window(vm: &Vm, font: Font) -> TextWindow {
     window
 }
 
+/// Changes a full-width exclamation mark before a text speed, as in `！sd`, to `!`. The Chinese
+/// translation of Ciconia writes it so.
+fn half_width_speeds(text: Vec<u8>) -> Vec<u8> {
+    let mark = "！s".as_bytes();
+    let mut result = Vec::with_capacity(text.len());
+    let mut rest = &text[..];
+    while let Some((&first, after)) = rest.split_first() {
+        match rest.strip_prefix(mark) {
+            Some(speed @ [b'd' | b'0'..=b'9', ..]) => {
+                result.extend(b"!s");
+                rest = speed;
+            }
+            _ => {
+                result.push(first);
+                rest = after;
+            }
+        }
+    }
+    result
+}
+
 impl Engine {
     /// Carries out a command that is about text. Returns whether it is one.
     pub(crate) fn text_command(&mut self, name: &str, a: Args<'_>) -> Result<bool> {
         match name {
             "setwindow" | "setwindow3" => {
                 let extent = Extent::Cells(a.int(2), a.int(3));
-                let place = Args(&a.0[12..]);
+                let place = Args(a.0.get(12..).unwrap_or_default());
                 self.set_window(a, extent, [a.int(4), a.int(5)], 6, place);
             }
             "setwindow2" => {
@@ -176,7 +197,7 @@ impl Engine {
                 if let Some(window) = self.text_settings.windows.get(a.bytes(0)).cloned() {
                     let a = Args(&window);
                     let extent = Extent::Pixels(a.int(2), a.int(3));
-                    let place = Args(&a.0[11..]);
+                    let place = Args(a.0.get(11..).unwrap_or_default());
                     self.set_window(a, extent, [a.int(4); 2], 5, place);
                 }
             }
@@ -228,6 +249,7 @@ impl Engine {
                 }
             }
             "textspeed" => self.text.set_delay(u32::try_from(a.int(0)).ok()),
+            "textspeeddefault" => self.text.set_delay(None),
             "defaultspeed" => self.text_settings.speeds = [a.int(0), a.int(1), a.int(2)],
             "h_speedpercent" => self.text_settings.speed_percent = a.int(0).max(1),
             "autoclick" => self.text_settings.autoclick = Some(a.int(0)).filter(|&t| t > 0),
@@ -333,6 +355,11 @@ impl Engine {
         self.saving.pages.clear();
         let (x, y) = (place.int(0), place.int(1));
         match a.color(rest + 5) {
+            // Without an image the old one stays, but not a plain window.
+            None if a.bytes(rest + 5).is_empty() => match &mut self.window {
+                Some(Window::Image(sprite)) => (sprite.x, sprite.y) = (x, y),
+                window => *window = None,
+            },
             Some(color) => {
                 let width = place.int(2).saturating_sub(x).saturating_add(1);
                 let height = place.int(3).saturating_sub(y).saturating_add(1);
@@ -505,6 +532,10 @@ impl Engine {
     }
 
     pub(crate) fn feed_text(&mut self, text: Vec<u8>, mode: nscript_script::TextMode) {
+        let text = match self.vm.dialect().is_ponscripter() {
+            true => half_width_speeds(text),
+            false => text,
+        };
         self.text.feed(text, mode);
         self.in_text = true;
         self.text_settings.next_character = self.now.max(self.text_settings.next_character);

@@ -46,6 +46,8 @@ impl Storage for Clock {
     }
 }
 
+const WINDOW: &str = "setwindow 0,0,10,4,10,10,0,2,0,0,0,#ffffff,0,0,639,479";
+
 struct Game {
     engine: Engine,
 }
@@ -56,10 +58,19 @@ impl Game {
     }
 
     fn with_storage(definitions: &str, body: &str, storage: Box<dyn Storage>) -> Self {
+        let dialect = Dialect::onscripter(Encoding::Utf8);
+        Self::with_dialect(definitions, body, storage, dialect)
+    }
+
+    fn with_dialect(
+        definitions: &str,
+        body: &str,
+        storage: Box<dyn Storage>,
+        dialect: Dialect,
+    ) -> Self {
         let script = format!(
             "*define\neffectblank 0\ndefaultspeed 0,0,0\n{definitions}\ngame\n{body}\nend\n"
         );
-        let dialect = Dialect::onscripter(Encoding::Utf8);
         let vm = Vm::new(script.into_bytes(), dialect, 1).unwrap();
         let mut engine = Engine::new(vm, Box::new(NoFiles), font::font());
         engine.set_storage(storage);
@@ -111,6 +122,43 @@ fn the_log_of_text() {
         ["う", "い", "あ", ""].map(String::from)
     );
     assert_eq!((game.int(0), game.int(1)), (1, 0));
+}
+
+#[test]
+fn two_languages() {
+    let body = "*start\nlangjpああ@\nlangen^A^@\ngetreadlang %0\ngettext $0\nshowlangjp\n\
+                langjpいい@\nlangenB@\ngettext $1\nlangall\ngetreadlang %1\nclick";
+    let dialect = Dialect::ponscripter(Encoding::Utf8);
+    let mut game = Game::with_dialect(WINDOW, body, Box::new(Clock), dialect);
+    // English is shown at first.
+    assert_eq!((game.int(0), game.str(0)), (0, String::new()));
+    game.input(Input::Click);
+    assert_eq!((game.int(0), game.str(0)), (0, "A".into()));
+    game.input(Input::Click);
+    assert_eq!((game.int(1), game.str(1)), (-1, "Aいい".into()));
+}
+
+#[test]
+fn a_full_width_mark_before_a_text_speed() {
+    let body = "*start\nあ！s0い！sdう！sえ@\ngettext $0\nclick";
+    let dialect = Dialect::ponscripter(Encoding::Utf8);
+    let mut game = Game::with_dialect(WINDOW, body, Box::new(Clock), dialect);
+    game.input(Input::Click);
+    assert_eq!(game.str(0), "あいう！sえ");
+}
+
+#[test]
+fn short_forms_of_commands() {
+    // Without an image the window has no picture and no plain area.
+    let body = "*start\nsetwindow 5,5,10,4,10,10,0,2,1,0,1\nlsp2 1,\">10,10,#ffffff\",9,9\n\
+                setwindow 5,5,10,4,10,10,0,2,1,0,1,0,0,0\nlsp 1,\">10,10,#ff0000\",0,0\nprint 1\n\
+                exbtn 1,3:btnwait %0\ncl a\nmov %1,1\nclick";
+    let mut game = Game::new(WINDOW, body);
+    assert_eq!(game.pixel(3, 3), 0xff0000);
+    game.engine.input(Input::Move { x: 5, y: 5 });
+    game.input(Input::Click);
+    assert_eq!((game.int(0), game.int(1)), (3, 1));
+    assert_eq!(game.engine.waiting(), Waiting::Click);
 }
 
 #[test]

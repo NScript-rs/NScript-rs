@@ -37,8 +37,12 @@ pub(crate) struct Extras {
     /// The left button is down.
     held: bool,
     fullscreen: bool,
-    /// What `getreadlang` gives.
-    read_english: bool,
+    /// `langjp` and `langen`: the language that the script is writing now. `None` is both.
+    written: Option<Language>,
+    /// `showlangjp` and `showlangen` in Ponscripter games: the language that is shown.
+    shown: Language,
+    /// The line being read is not shown because of its language.
+    line_is_hidden: bool,
     volumes: [i32; 3],
     /// The `[tag]` of the present page, and what `gettag` has not taken of it.
     tag: Vec<u8>,
@@ -63,7 +67,9 @@ impl Default for Extras {
             transparent_buttons: false,
             held: false,
             fullscreen: false,
-            read_english: false,
+            written: None,
+            shown: Language::English,
+            line_is_hidden: false,
             volumes: [100; 3],
             tag: Vec::new(),
             unread_tag: Vec::new(),
@@ -122,6 +128,29 @@ fn plain_text(page: &[u8], keeps_lines: bool) -> Vec<u8> {
 }
 
 impl Engine {
+    fn show_language(&mut self, language: Language) {
+        self.vm.set_language(language);
+        self.extras.shown = language;
+    }
+
+    /// Whether the text that the script writes now is in the language that is not shown. Only
+    /// Ponscripter games need this. In others the script reader leaves out such lines.
+    fn writes_hidden(&self) -> bool {
+        let written = self.extras.written;
+        self.vm.dialect().is_ponscripter() && written.is_some_and(|w| w != self.extras.shown)
+    }
+
+    /// Asks this for each piece of text.
+    pub(crate) fn hides_text(&mut self) -> bool {
+        self.extras.line_is_hidden = self.writes_hidden();
+        self.extras.line_is_hidden
+    }
+
+    /// Asks this for each end of a line of text.
+    pub(crate) fn hides_line_end(&mut self) -> bool {
+        std::mem::take(&mut self.extras.line_is_hidden)
+    }
+
     /// Tells the engine whether the window covers the screen, for `isfull`.
     pub fn set_fullscreen(&mut self, fullscreen: bool) {
         self.extras.fullscreen = fullscreen;
@@ -182,13 +211,22 @@ impl Engine {
             }
             "logsp" | "logsp2" | "logsp2utf" => self.load_log_sprite(name, a),
 
-            "langjp" | "langen" => self.extras.read_english = name == "langen",
+            "langjp" => self.extras.written = Some(Language::Japanese),
+            "langen" => self.extras.written = Some(Language::English),
+            "langall" => self.extras.written = None,
             "getreadlang" => {
-                let japanese = !self.extras.read_english;
-                self.store(a.target(0), japanese.into())?;
+                let number = match self.extras.written {
+                    Some(Language::English) => 0,
+                    Some(Language::Japanese) => 1,
+                    None if self.vm.dialect().is_ponscripter() => -1,
+                    None => 1,
+                };
+                self.store(a.target(0), number)?;
             }
-            "showlangjp" => self.vm.set_language(Language::Japanese),
-            "showlangen" => self.vm.set_language(Language::English),
+            "showlangjp" => self.show_language(Language::Japanese),
+            "showlangen" => self.show_language(Language::English),
+            // These are about the page of the language that is not shown, which is not kept.
+            "textclear" | "lookbackflush" if self.writes_hidden() => {}
 
             "getenter" => self.extras.keys.enter = true,
             "gettab" => self.extras.keys.tab = true,
@@ -250,12 +288,13 @@ impl Engine {
                 return Ok(false);
             }
             "roff" => self.menu_enabled = false,
+            "menu_automode" => self.start_automatic(),
 
             // Accepted without effect, on purpose. They are about things that this engine
             // does by itself or does not have. `shell` must never open what a script names.
             "nsa" | "ns2" | "ns3" | "versionstr" | "killmenu" | "defaultfont" | "errorsave"
             | "h_rendering" | "vsp_when" | "dsound" | "mode_wave_demo" | "menu_waveon"
-            | "steamsetachieve" | "say" | "texec2" | "mode_ext" | "shell" => {}
+            | "automode" | "steamsetachieve" | "say" | "texec2" | "mode_ext" | "shell" => {}
             _ => return Ok(false),
         }
         Ok(true)

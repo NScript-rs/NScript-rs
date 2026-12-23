@@ -273,12 +273,16 @@ fn host_writes_results() {
 
 #[test]
 fn errors_do_not_stop_the_vm() {
-    let mut vm = start("*define\ngame\n*start\ndiv %0,0:wait 1\nwait\nnosuch 1,2:wait 2\nv12\n");
+    let mut vm =
+        start("*define\ngame\n*start\ndiv %0,0:wait 1\nwait\nwait *a\nnosuch 1,2:wait 2\nv12\n");
     let mut out = Vec::new();
-    for _ in 0..8 {
+    for _ in 0..9 {
         out.push(vm.run().map_or_else(|_| "!".into(), |e| show(&e)));
     }
-    assert_eq!(out.join(" "), "game ! wait 1 ! ?nosuch wait 2 v 12 end");
+    assert_eq!(
+        out.join(" "),
+        "game ! wait 1 wait ! ?nosuch wait 2 v 12 end"
+    );
 }
 
 #[test]

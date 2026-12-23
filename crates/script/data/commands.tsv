@@ -92,7 +92,7 @@ caption	B	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Console	str
 cdfadeout	D	nscr	Music/SFX Playback	int
 cell	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Image Display	int,int,[int,[int,[int]]]
 cell2	-	ru		int,int
-cellcheckexbtn	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Image Buttons	int,int,str
+cellcheckexbtn	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Image Buttons	int,int,[str]
 cellcheckspbtn	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Image Buttons	int,int,[int]
 centerh	-	onslaught		int
 centerv	-	onslaught		int
@@ -213,7 +213,7 @@ erasetextwindow	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Text
 error	-	ru		str
 errorsave	D	nscr,en,ru	Save/Load	-
 event_callback	-	ru		label
-exbtn	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Image Buttons	int,int,str
+exbtn	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Image Buttons	int,int,[str]
 exbtn_d	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Image Buttons	str
 exec_dll	B	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Plugins/Archives	str
 existspbtn	-	ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught		int,int,[int]
@@ -390,13 +390,13 @@ lr_trap	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Click Traps	
 lr_trap2	P	nscr,onslaught	Click Traps	{off} | label
 lrclick	P	nscr,ogapee,insani,en,ru,jh,yuri,zero	Click Wait	-
 lsp	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Image Display	int,str,int,int,[int] | int,str
-lsp2	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,lons	Extended Sprites	int,str,int,int,int,int,int,[int]
+lsp2	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,lons	Extended Sprites	int,str,int,int,[int,int,int,[int]]
 lsp2add	P	nscr,ogapee,insani,en,ru,jh,yuri,zero,lons	Extended Sprites	int,str,int,int,int,int,int,[int]
 lsp2mul	-	ru		int,str,int,int,[int,int,[int,[int]]]
 lsp2sub	P	nscr,ogapee,insani,en,ru,jh,yuri,zero,lons	Extended Sprites	int,str,int,int,int,int,int,[int]
 lspc	-	lons		?
 lsph	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Image Display	int,str,int,int,[int] | int,str
-lsph2	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,lons	Extended Sprites	int,str,int,int,int,int,int,[int]
+lsph2	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,lons	Extended Sprites	int,str,int,int,[int,int,int,[int]]
 lsph2add	P	nscr,ogapee,insani,en,ru,jh,yuri,zero,lons	Extended Sprites	int,str,int,int,int,int,int,[int]
 lsph2mul	-	ru		int,str,int,int,[int,int,[int,[int]]]
 lsph2sub	P	nscr,ogapee,insani,en,ru,jh,yuri,zero,lons	Extended Sprites	int,str,int,int,int,int,int,[int]
@@ -584,9 +584,9 @@ setlayer	D	nscr,ogapee,insani,en,ru,jh,yuri,zero,onslaught	Plugins/Archives	int,
 setlog	-	ru		int,str,[str,[str,[int]]]
 setres	B	en	Miscellaneous	int,int
 setvoicewaitmul	-	ru		str
-setwindow	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Text Window	int,int,int,int,int,int,int,int,int,int,int,color,int,int,int,int | int,int,int,int,int,int,int,int,int,int,int,str,int,int,[int,[int]]
+setwindow	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Text Window	int,int,int,int,int,int,int,int,int,int,int,color,int,int,int,int | int,int,int,int,int,int,int,int,int,int,int,str,int,int,[int,[int]] | int,int,int,int,int,int,int,int,int,int,int,[int,int,int]
 setwindow2	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Text Window	color | str
-setwindow3	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Text Window	int,int,int,int,int,int,int,int,int,int,int,color,int,int,int,int | int,int,int,int,int,int,int,int,int,int,int,str,int,int,[int,[int]]
+setwindow3	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Text Window	int,int,int,int,int,int,int,int,int,int,int,color,int,int,int,int | int,int,int,int,int,int,int,int,int,int,int,str,int,int,[int,[int]] | int,int,int,int,int,int,int,int,int,int,int,[int,int,int]
 setwindow4	P	en,ru	Text Window	int,int,int,int,int,int,int,int,int,int,int,color,int,int,int,int,int | int,int,int,int,int,int,int,int,int,int,int,str,int,int,int
 setwindow4name	-	ru		int,int,int,int,int,int,int,int,int,int,int,[int]
 setwindow5	-	ru		color | str,[str]

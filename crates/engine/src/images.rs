@@ -60,6 +60,10 @@ pub(crate) fn load_sprite(
         // An alpha channel that makes nothing transparent does not count, so `:a` then looks
         // for a mask in the right half.
         image.has_alpha &= image.surface.pixels().iter().any(|&p| p >> 24 != 0xff);
+        // One that does counts more than the way of transparency, except for a mask file.
+        if image.has_alpha && !matches!(transparency, Transparency::Mask(_)) {
+            transparency = &Transparency::Alpha;
+        }
     } else if image.has_alpha && vm.dialect().encoding == Encoding::Utf8 {
         // ogapee's engine always uses the alpha channel of an image in UTF-8 games.
         transparency = &Transparency::Alpha;
