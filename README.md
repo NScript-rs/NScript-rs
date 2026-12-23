@@ -26,6 +26,14 @@ cargo fmt --all
 Do not commit game data. Tests that need a real game read its location from an
 environment variable and are ignored by default.
 
+To see what a game folder holds and check that every archived file decodes:
+
+```sh
+cargo run -p nscript-formats --example inspect -- <game folder> [game.exe]
+```
+
+The EXE is only needed for games that ship `nscript.___` or `arc.___`.
+
 ## Licence
 
 GPL-2.0-or-later. See [LICENSE](LICENSE). Some modules are ported from ONScripter, which has
