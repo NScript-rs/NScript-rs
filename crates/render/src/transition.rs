@@ -233,29 +233,38 @@ pub(crate) fn mix_pictures(
     area: Rect,
     weight: Weight<'_>,
 ) {
-    for y in area.y..area.y + area.h {
-        let pairs = from
-            .span(area.x, y, area.w)
-            .iter()
-            .zip(to.span(area.x, y, area.w));
-        let line = screen.span_mut(area.x, y, area.w);
-        for ((out, (&a, &b)), x) in line.iter_mut().zip(pairs).zip(area.x as u32..) {
-            let alpha = match weight {
-                Weight::Mask { mask, value, sharp } => {
-                    let level = mask.pixel(x % mask.width(), y as u32 % mask.height()) & 0xff;
-                    let over = value.saturating_sub(level);
-                    let alpha = if sharp && over > 0 {
-                        255
-                    } else {
-                        over.min(255)
-                    };
-                    alpha + 1
+    screen.rows_mut(area, |y, line| {
+        let a = from.span(area.x, y, area.w);
+        let b = to.span(area.x, y, area.w);
+        match weight {
+            Weight::Even(value) => {
+                let alpha = u32::from(value) + 1;
+                for ((out, &a), &b) in line.iter_mut().zip(a).zip(b) {
+                    *out = mix(a, b, alpha);
                 }
-                Weight::Even(value) => u32::from(value) + 1,
-            };
-            *out = mix(a, b, alpha);
+            }
+            Weight::Mask { mask, value, sharp } => {
+                let row = y as u32 % mask.height();
+                let row = mask.span(0, row as i32, mask.width() as i32);
+                // The mask repeats across the line.
+                let mut levels = &row[area.x as usize % row.len()..];
+                let mut done = 0;
+                while done < line.len() {
+                    let n = levels.len().min(line.len() - done);
+                    let pairs = a[done..][..n].iter().zip(&b[done..][..n]);
+                    let out = line[done..][..n].iter_mut().zip(pairs);
+                    for ((out, (&a, &b)), &level) in out.zip(&levels[..n]) {
+                        let over = value.saturating_sub(level & 0xff);
+                        let full = sharp && over > 0;
+                        let alpha = if full { 255 } else { over.min(255) };
+                        *out = mix(a, b, alpha + 1);
+                    }
+                    done += n;
+                    levels = row;
+                }
+            }
         }
-    }
+    });
 }
 
 /// `BLEND_PIXEL_MASK`, including its wrapping arithmetic, with an opaque result.
@@ -331,6 +340,7 @@ impl Quake {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testing::Random;
     use TransitionKind::*;
 
     const OLD: u32 = 0xff10_2030;
@@ -625,6 +635,62 @@ mod tests {
 
         for quake in [Quake::Vertical, Quake::Horizontal, Quake::Random] {
             assert_eq!(shake(quake, 7, 8, &[]), pic);
+        }
+    }
+
+    /// The plain form of [`mix_pictures`], to compare with.
+    fn mix_slowly(screen: &mut Surface, from: &Surface, to: &Surface, area: Rect, w: Weight<'_>) {
+        for y in area.y..area.y + area.h {
+            for x in area.x..area.x + area.w {
+                let (x, y) = (x as u32, y as u32);
+                let alpha = match w {
+                    Weight::Mask { mask, value, sharp } => {
+                        let level = mask.pixel(x % mask.width(), y % mask.height()) & 0xff;
+                        let over = value.saturating_sub(level);
+                        let alpha = if sharp && over > 0 {
+                            255
+                        } else {
+                            over.min(255)
+                        };
+                        alpha + 1
+                    }
+                    Weight::Even(value) => u32::from(value) + 1,
+                };
+                let at = (y * screen.width() + x) as usize;
+                screen.pixels_mut()[at] = mix(from.pixel(x, y), to.pixel(x, y), alpha);
+            }
+        }
+    }
+
+    #[test]
+    fn mixing_is_the_same_as_the_plain_form() {
+        let mut random = Random(2);
+        let check = |random: &mut Random, w: u32, h: u32, area: Rect| {
+            let [from, to, screen] = std::array::from_fn(|_| random.surface(w, h));
+            let (mw, mh) = (1 + random.below(50), 1 + random.below(9));
+            let mask = random.surface(mw, mh);
+            let weight = match random.below(3) {
+                0 => Weight::Even(random.pick(&[0, 1, 127, 255, 200])),
+                _ => Weight::Mask {
+                    mask: &mask,
+                    value: random.pick(&[0, 1, 127, 255, 256, 400, 511, u32::MAX]),
+                    sharp: random.below(2) == 0,
+                },
+            };
+            let (mut got, mut want) = (screen.clone(), screen);
+            mix_pictures(&mut got, &from, &to, area, weight);
+            mix_slowly(&mut want, &from, &to, area, weight);
+            assert!(got == want, "{w}x{h} {area:?} {weight:?}");
+        };
+        for _ in 0..3000 {
+            let (w, h) = (random.side(), random.side());
+            let part = random.rect(w, h);
+            let area = part.intersect(Rect::new(0, 0, w as i32, h as i32));
+            check(&mut random, w, h, area.unwrap_or_default());
+        }
+        // Large enough for several threads.
+        for _ in 0..3 {
+            check(&mut random, 700, 601, Rect::new(3, 1, 691, 599));
         }
     }
 }

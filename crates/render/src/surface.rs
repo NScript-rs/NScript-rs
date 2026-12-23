@@ -5,7 +5,7 @@ use std::{
     sync::{Arc, Weak},
 };
 
-use crate::Rect;
+use crate::{Rect, bands::in_bands};
 
 /// The largest width or height accepted, to bound memory use on hostile input.
 /// Long enough for scrolling pictures: Umineko Saku has one of 1280x19200.
@@ -118,6 +118,22 @@ impl Surface {
     pub(crate) fn span_mut(&mut self, x: i32, y: i32, len: i32) -> &mut [u32] {
         let start = self.offset(x, y);
         &mut self.pixels_mut()[start..start + len as usize]
+    }
+
+    /// Calls `draw` with each row of `area`, which must lie on the surface, and its `y`.
+    /// Large areas are drawn on several threads.
+    pub(crate) fn rows_mut(&mut self, area: Rect, draw: impl Fn(i32, &mut [u32]) + Sync) {
+        if area.is_empty() {
+            return;
+        }
+        let stride = self.width as usize;
+        let (x, w, h) = (area.x as usize, area.w as usize, area.h as usize);
+        let rows = &mut self.pixels_mut()[area.y as usize * stride..][..h * stride];
+        in_bands(rows, stride, w * h, |first, band| {
+            for (y, row) in (area.y + first as i32..).zip(band.chunks_exact_mut(stride)) {
+                draw(y, &mut row[x..][..w]);
+            }
+        });
     }
 
     fn offset(&self, x: i32, y: i32) -> usize {

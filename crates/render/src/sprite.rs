@@ -2,6 +2,9 @@
 // Ported from ONScripter (AnimationInfo.cpp), Copyright (c) 2001-2023 Ogapee. All rights
 // reserved.
 
+use std::cmp::Ordering;
+
+use crate::bands::in_bands;
 use crate::blend::blend_premultiplied;
 use crate::surface::MAX_SIDE;
 use crate::tag::parse_rectangle;
@@ -241,25 +244,39 @@ impl Sprite {
         else {
             return;
         };
-        match &pixels.place {
-            Place::Straight { area, source } => {
-                for row in 0..area.h {
-                    let line = self.image.span(source[0], source[1] + row, area.w);
-                    let out = target.span_mut(area.x, area.y + row, area.w);
-                    for (d, &s) in out.iter_mut().zip(line) {
-                        *d = match pixels.blend {
-                            SpriteBlend::Premultiplied => blend_premultiplied(*d, s),
-                            SpriteBlend::Mode(mode) => mode.blend(*d, s, pixels.opacity),
-                        };
-                    }
+        // One closure for each mode, so that each loop is compiled for one blend.
+        let (place, opacity) = (&pixels.place, pixels.opacity);
+        match pixels.blend {
+            SpriteBlend::Premultiplied => self.draw_place(target, place, blend_premultiplied),
+            SpriteBlend::Mode(BlendMode::Normal) => {
+                let blend = |d, s| BlendMode::Normal.blend(d, s, opacity);
+                self.draw_place(target, place, blend);
+            }
+            SpriteBlend::Mode(BlendMode::Add) => {
+                let blend = |d, s| BlendMode::Add.blend(d, s, opacity);
+                self.draw_place(target, place, blend);
+            }
+            SpriteBlend::Mode(BlendMode::Subtract) => {
+                let blend = |d, s| BlendMode::Subtract.blend(d, s, opacity);
+                self.draw_place(target, place, blend);
+            }
+        }
+    }
+
+    fn draw_place(
+        &self,
+        target: &mut Surface,
+        place: &Place,
+        blend: impl Fn(u32, u32) -> u32 + Sync,
+    ) {
+        match place {
+            Place::Straight { area, source } => target.rows_mut(*area, |y, out| {
+                let line = self.image.span(source[0], source[1] + y - area.y, area.w);
+                for (d, &s) in out.iter_mut().zip(line) {
+                    *d = blend(*d, s);
                 }
-            }
-            Place::Affine(area) => {
-                let SpriteBlend::Mode(mode) = pixels.blend else {
-                    unreachable!("chosen above");
-                };
-                self.draw_affine(target, area, mode, pixels.opacity);
-            }
+            }),
+            Place::Affine(area) => self.draw_affine(target, area, blend),
         }
     }
 
@@ -307,28 +324,59 @@ impl Sprite {
         })
     }
 
-    fn draw_affine(&self, target: &mut Surface, area: &AffineArea, mode: BlendMode, opacity: u32) {
-        let inverse = area.inverse;
+    fn draw_affine(
+        &self,
+        target: &mut Surface,
+        area: &AffineArea,
+        blend: impl Fn(u32, u32) -> u32 + Sync,
+    ) {
+        let [[xx, xy], [yx, yy]] = area.inverse;
         let [w, h] = area.cell.map(i64::from);
-        for (y, &[left, right]) in (area.top..).zip(&area.rows) {
-            if left == right {
-                continue;
-            }
-            let dy = i64::from(y) - i64::from(self.y);
-            let row_x = ((inverse[0][1] * dy) >> 9) + w;
-            let row_y = ((inverse[1][1] * dy) >> 9) + h;
-            let pixels = target.span_mut(left, y, right - left);
-            for (d, x) in pixels.iter_mut().zip(i64::from(left) - i64::from(self.x)..) {
-                let source_x = (((inverse[0][0] * x) >> 9) + row_x) >> 1;
-                let source_y = (((inverse[1][0] * x) >> 9) + row_y) >> 1;
-                if (0..w).contains(&source_x) && (0..h).contains(&source_y) {
-                    let s = self
-                        .image
-                        .pixel(source_x as u32 + area.cell_start, source_y as u32);
-                    *d = mode.blend(*d, s, opacity);
+        let center = i64::from(self.x);
+        let (image, stride) = (self.image.pixels(), self.image.width() as usize);
+        let stride_out = target.width() as usize;
+        let start = area.top as usize * stride_out;
+        let rows = &mut target.pixels_mut()[start..][..area.rows.len() * stride_out];
+        let work = area.rows.iter().map(|[l, r]| (r - l) as usize).sum();
+        in_bands(rows, stride_out, work, |first, band| {
+            let lines = band.chunks_exact_mut(stride_out);
+            let bounds = &area.rows[first..];
+            for ((y, out), &[left, right]) in (first..).zip(lines).zip(bounds) {
+                let dy = i64::from(area.top) + y as i64 - i64::from(self.y);
+                let row_x = ((xy * dy) >> 9) + w;
+                let row_y = ((yy * dy) >> 9) + h;
+                // Only the columns that fall inside the cell: `((a * x) >> 9) + row` must
+                // be in `0..2 * size`.
+                let inside = |a, row: i64, size: i64| within(a, -row << 9, (2 * size - row) << 9);
+                let (across, down) = (inside(xx, row_x, w), inside(yx, row_y, h));
+                let from = (i64::from(left) - center).max(across.0).max(down.0);
+                let to = (i64::from(right) - center).min(across.1).min(down.1);
+                if from >= to {
+                    continue;
+                }
+                let (mut along_x, mut along_y) = (xx * from, yx * from);
+                for d in &mut out[(from + center) as usize..(to + center) as usize] {
+                    let source_x = (((along_x >> 9) + row_x) >> 1) as usize;
+                    let source_y = (((along_y >> 9) + row_y) >> 1) as usize;
+                    let s = image[source_y * stride + source_x + area.cell_start as usize];
+                    *d = blend(*d, s);
+                    along_x += xx;
+                    along_y += yx;
                 }
             }
-        }
+        });
+    }
+}
+
+/// The `x` with `low <= a * x < high`, as the first one and the one after the last.
+fn within(a: i64, low: i64, high: i64) -> (i64, i64) {
+    // Divides by a positive number, rounding up.
+    let up = |n: i64, by: i64| -(-n).div_euclid(by);
+    match a.cmp(&0) {
+        Ordering::Greater => (up(low, a), up(high, a)),
+        Ordering::Less => (up(1 - high, -a), up(1 - low, -a)),
+        Ordering::Equal if (low..high).contains(&0) => (i64::MIN, i64::MAX),
+        Ordering::Equal => (0, 0),
     }
 }
 
@@ -505,6 +553,7 @@ fn split_mask(image: &Surface, cells: u32) -> Option<Surface> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testing::Random;
 
     const RED: u32 = 0xffff_0000;
     const BLUE: u32 = 0xff00_00ff;
@@ -688,6 +737,137 @@ mod tests {
             assert_eq!(jumped.cell(), stepped.cell(), "{mode:?}");
             assert_eq!(jumped.next_change(), stepped.next_change(), "{mode:?}");
             jumped.advance(u64::from(u32::MAX) * 1000);
+        }
+    }
+
+    /// The plain form of [`Sprite::draw`], to compare with.
+    fn draw_slowly(sprite: &Sprite, target: &mut Surface, clip: Rect) {
+        let Some(pixels) = clip
+            .intersect(target.rect())
+            .and_then(|clip| sprite.pixels(clip))
+        else {
+            return;
+        };
+        let mut put = |x: i32, y: i32, source_x: u32, source_y: u32| {
+            let at = y as usize * target.width() as usize + x as usize;
+            let d = &mut target.pixels_mut()[at];
+            let s = sprite.image.pixel(source_x, source_y);
+            *d = match pixels.blend {
+                SpriteBlend::Premultiplied => blend_premultiplied(*d, s),
+                SpriteBlend::Mode(mode) => mode.blend(*d, s, pixels.opacity),
+            };
+        };
+        match &pixels.place {
+            Place::Straight { area, source } => {
+                for row in 0..area.h {
+                    for column in 0..area.w {
+                        let (sx, sy) = (source[0] + column, source[1] + row);
+                        put(area.x + column, area.y + row, sx as u32, sy as u32);
+                    }
+                }
+            }
+            Place::Affine(area) => {
+                let inverse = area.inverse;
+                let [w, h] = area.cell.map(i64::from);
+                for (y, &[left, right]) in (area.top..).zip(&area.rows) {
+                    let dy = i64::from(y) - i64::from(sprite.y);
+                    let row_x = ((inverse[0][1] * dy) >> 9) + w;
+                    let row_y = ((inverse[1][1] * dy) >> 9) + h;
+                    for column in left..right {
+                        let x = i64::from(column) - i64::from(sprite.x);
+                        let source_x = (((inverse[0][0] * x) >> 9) + row_x) >> 1;
+                        let source_y = (((inverse[1][0] * x) >> 9) + row_y) >> 1;
+                        if (0..w).contains(&source_x) && (0..h).contains(&source_y) {
+                            let source_x = source_x as u32 + area.cell_start;
+                            put(column, y, source_x, source_y as u32);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fn random_sprite(random: &mut Random, width: u32, height: u32, screen: [u32; 2]) -> Sprite {
+        let count = 1 + random.below(3);
+        let image = random.surface(width, height);
+        let premultiplied = random.below(4) == 0;
+        let mut s = Sprite::from_surface(image, premultiplied, cells(count as usize), 0);
+        s.set_cell(random.below(3) as i32);
+        s.opacity = random.pick(&[0, 1, 127, 254, 255, 255]);
+        let mut place = |side: u32| match random.below(16) {
+            0 => i32::MIN + random.below(3) as i32,
+            1 => i32::MAX - random.below(3) as i32,
+            2 => random.pick(&[-1_000_000, -5000, 5000, 1_000_000]),
+            _ => random.below(2 * side + 9) as i32 - side as i32 / 2 - 4,
+        };
+        (s.x, s.y) = (place(screen[0]), place(screen[1]));
+        if random.below(2) == 0 {
+            let mut scale = || match random.below(4) {
+                0 => random.pick(&[i32::MIN, -100_000, -1, 0, 1, 2, 100_000, i32::MAX]),
+                1 => 100,
+                _ => random.below(601) as i32 - 300,
+            };
+            let (scale_x, scale_y) = (scale(), scale());
+            s.affine = Some(Affine {
+                scale_x,
+                scale_y,
+                rotation: match random.below(3) {
+                    0 => random.pick(&[i32::MIN, -90, 0, 90, 180, 270, i32::MAX]),
+                    _ => random.next() as i32 % 720,
+                },
+                blend: random.pick(&[BlendMode::Normal, BlendMode::Add, BlendMode::Subtract]),
+            });
+        }
+        s
+    }
+
+    fn compare(random: &mut Random, sprite: &Sprite, width: u32, height: u32, clip: Rect) {
+        let screen = random.surface(width, height);
+        let (mut got, mut want) = (screen.clone(), screen);
+        sprite.draw(&mut got, clip);
+        draw_slowly(sprite, &mut want, clip);
+        let affine = sprite.affine;
+        let at = (sprite.x, sprite.y);
+        assert!(got == want, "{at:?} {affine:?} {width}x{height} {clip:?}");
+    }
+
+    #[test]
+    fn drawing_is_the_same_as_the_plain_form() {
+        let mut random = Random(3);
+        for _ in 0..4000 {
+            let (w, h) = (random.side(), random.side());
+            let size = [random.side(), random.side().max(1)];
+            let sprite = random_sprite(&mut random, size[0].max(3), size[1], [w, h]);
+            let clip = match random.below(2) {
+                0 => Rect::new(0, 0, w as i32, h as i32),
+                _ => random.rect(w, h),
+            };
+            compare(&mut random, &sprite, w, h, clip);
+        }
+        // Large enough for several threads.
+        for _ in 0..12 {
+            let mut sprite = random_sprite(&mut random, 620, 590, [600, 560]);
+            (sprite.x, sprite.y) = (300, 280);
+            if let Some(affine) = &mut sprite.affine {
+                (affine.scale_x, affine.scale_y) = (130, -120);
+            }
+            (sprite.opacity, sprite.cell) = (255, 0);
+            compare(&mut random, &sprite, 640, 600, Rect::new(1, 2, 635, 590));
+        }
+    }
+
+    #[test]
+    fn ranges_of_a_line() {
+        for a in -7..=7 {
+            for low in -20..20 {
+                for high in -20..20 {
+                    let (first, end) = within(a, low, high);
+                    for x in -50..50 {
+                        let want = (low..high).contains(&(a * x));
+                        assert_eq!((first..end).contains(&x), want, "{a} {x} {low} {high}");
+                    }
+                }
+            }
         }
     }
 }

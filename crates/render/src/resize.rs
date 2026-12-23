@@ -3,7 +3,9 @@
 
 //! Image resizing: a box filter followed by bilinear sampling in eighths of a pixel.
 
-use crate::Surface;
+use std::borrow::Cow;
+
+use crate::{Surface, bands::in_bands};
 
 /// Resizes `src` as ONScripter does, treating all four channels alike. The corner pixels are
 /// kept. An empty source gives a transparent result.
@@ -15,35 +17,49 @@ pub fn resize(src: &Surface, width: u32, height: u32) -> Surface {
     if src.pixels().is_empty() || dst.pixels().is_empty() {
         return dst;
     }
-    let smooth = smooth(src, width, height);
     let (sw, sh) = (src.width() as usize, src.height() as usize);
     let (dw, dh) = (width as usize, height as usize);
+    // Windows of one pixel average nothing.
+    let smooth = if sw / dw > 1 || sh / dh > 1 {
+        Cow::Owned(smooth(src, width, height))
+    } else {
+        Cow::Borrowed(src.pixels())
+    };
 
     // Source positions are in eighths of a pixel.
-    let position = |i: usize, from: usize, to: usize| i * 8 * (from - 1) / (to - 1).max(1);
-    for (i, row) in dst.pixels_mut().chunks_exact_mut(dw).enumerate() {
-        let y = position(i, sh, dh);
-        let (y, fy) = (y / 8, (y % 8) as u32);
-        for (j, out) in row.iter_mut().enumerate() {
-            let x = position(j, sw, dw);
-            let (x, fx) = (x / 8, (x % 8) as u32);
+    let position = |i: usize, from: usize, to: usize| {
+        let eighths = i * 8 * (from - 1) / (to - 1).max(1);
+        (eighths / 8, (eighths % 8) as u64)
+    };
+    // The two source columns of each result column, and the weight of the second.
+    let columns: Vec<_> = (0..dw)
+        .map(|j| {
+            let (x, fx) = position(j, sw, dw);
             // Past the last row or column the weight is 0, so any pixel will do.
-            let (x1, y1) = ((x + 1).min(sw - 1), (y + 1).min(sh - 1));
-            let corners = [
-                (smooth[y * sw + x], (8 - fx) * (8 - fy)),
-                (smooth[y * sw + x1], fx * (8 - fy)),
-                (smooth[y1 * sw + x], (8 - fx) * fy),
-                (smooth[y1 * sw + x1], fx * fy),
-            ];
-            *out = u32::from_le_bytes(std::array::from_fn(|c| {
-                let sum: u32 = corners
-                    .iter()
-                    .map(|&(p, weight)| u32::from(p.to_le_bytes()[c]) * weight)
-                    .sum();
-                (sum / 64) as u8
-            }));
+            (x, (x + 1).min(sw - 1), fx)
+        })
+        .collect();
+    in_bands(dst.pixels_mut(), dw, dw * dh, |first, band| {
+        // The two source rows of a result row, already mixed.
+        let mut line = vec![0u64; sw];
+        let mut mixed = None;
+        for i in 0..band.len() / dw {
+            let (y, fy) = position(first + i, sh, dh);
+            if mixed == Some((y, fy)) {
+                band.copy_within((i - 1) * dw..i * dw, i * dw);
+                continue;
+            }
+            mixed = Some((y, fy));
+            let above = &smooth[y * sw..][..sw];
+            let below = &smooth[(y + 1).min(sh - 1) * sw..][..sw];
+            for ((sum, &a), &b) in line.iter_mut().zip(above).zip(below) {
+                *sum = spread(a) * (8 - fy) + spread(b) * fy;
+            }
+            for (pixel, &(x, x1, fx)) in band[i * dw..][..dw].iter_mut().zip(&columns) {
+                *pixel = gather(line[x] * (8 - fx) + line[x1] * fx);
+            }
         }
-    }
+    });
 
     // The order matters when the result is one pixel wide or high.
     for (x, sx) in [(0, 0), (dw - 1, sw - 1)] {
@@ -53,6 +69,17 @@ pub fn resize(src: &Surface, width: u32, height: u32) -> Surface {
         dst.pixels_mut()[(dh - 1) * dw + x] = src.pixels()[(sh - 1) * sw + sx];
     }
     dst
+}
+
+/// Gives each channel 16 bits, enough for a sum with weights that add up to 64.
+fn spread(pixel: u32) -> u64 {
+    u64::from(pixel & 0x00ff_00ff) | u64::from(pixel & 0xff00_ff00) << 24
+}
+
+/// Divides such a sum by 64 and puts the channels back together.
+fn gather(sum: u64) -> u32 {
+    let sum = sum >> 6;
+    (sum as u32 & 0x00ff_00ff) | ((sum >> 24) as u32 & 0xff00_ff00)
 }
 
 /// Averages over a window of as many pixels as one result pixel covers, cut off at the edges.
@@ -111,6 +138,7 @@ fn add_row(columns: &mut [[u64; 4]], src: &Surface, y: usize, combine: fn(u64, u
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testing::Random;
 
     fn gray(width: u32, height: u32, values: &[u8]) -> Surface {
         let pixels = values.iter().map(|&v| u32::from_le_bytes([v; 4])).collect();
@@ -173,5 +201,63 @@ mod tests {
             resize(&long, 2, 16_384).pixels(),
             vec![u32::MAX; 32_768].as_slice()
         );
+    }
+
+    /// The plain form of [`resize`], to compare with.
+    fn resize_slowly(src: &Surface, width: u32, height: u32) -> Surface {
+        let mut dst = Surface::new(width, height, 0);
+        if src.pixels().is_empty() || dst.pixels().is_empty() {
+            return dst;
+        }
+        let smooth = smooth(src, width, height);
+        let (sw, sh) = (src.width() as usize, src.height() as usize);
+        let (dw, dh) = (width as usize, height as usize);
+        let position = |i: usize, from: usize, to: usize| i * 8 * (from - 1) / (to - 1).max(1);
+        for (i, row) in dst.pixels_mut().chunks_exact_mut(dw).enumerate() {
+            let y = position(i, sh, dh);
+            let (y, fy) = (y / 8, (y % 8) as u32);
+            for (j, out) in row.iter_mut().enumerate() {
+                let x = position(j, sw, dw);
+                let (x, fx) = (x / 8, (x % 8) as u32);
+                let (x1, y1) = ((x + 1).min(sw - 1), (y + 1).min(sh - 1));
+                let corners = [
+                    (smooth[y * sw + x], (8 - fx) * (8 - fy)),
+                    (smooth[y * sw + x1], fx * (8 - fy)),
+                    (smooth[y1 * sw + x], (8 - fx) * fy),
+                    (smooth[y1 * sw + x1], fx * fy),
+                ];
+                *out = u32::from_le_bytes(std::array::from_fn(|c| {
+                    let sum: u32 = corners
+                        .iter()
+                        .map(|&(p, weight)| u32::from(p.to_le_bytes()[c]) * weight)
+                        .sum();
+                    (sum / 64) as u8
+                }));
+            }
+        }
+        for (x, sx) in [(0, 0), (dw - 1, sw - 1)] {
+            dst.pixels_mut()[x] = src.pixels()[sx];
+        }
+        for (x, sx) in [(0, 0), (dw - 1, sw - 1)] {
+            dst.pixels_mut()[(dh - 1) * dw + x] = src.pixels()[(sh - 1) * sw + sx];
+        }
+        dst
+    }
+
+    #[test]
+    fn same_as_the_plain_form() {
+        let mut random = Random(1);
+        let check = |random: &mut Random, [sw, sh, dw, dh]: [u32; 4]| {
+            let src = random.surface(sw, sh);
+            let (got, want) = (resize(&src, dw, dh), resize_slowly(&src, dw, dh));
+            assert!(got == want, "{sw}x{sh} to {dw}x{dh}");
+        };
+        for _ in 0..1000 {
+            let sizes = std::array::from_fn(|_| random.side());
+            check(&mut random, sizes);
+        }
+        // Large enough for several threads.
+        check(&mut random, [160, 120, 801, 603]);
+        check(&mut random, [901, 3, 600, 901]);
     }
 }

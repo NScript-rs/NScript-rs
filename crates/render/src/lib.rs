@@ -8,6 +8,7 @@
 //!
 //! Another medium, such as a graphics card, can take part by implementing [`Canvas`].
 
+mod bands;
 mod blend;
 mod canvas;
 mod geom;
@@ -17,6 +18,8 @@ mod scene;
 mod sprite;
 mod surface;
 mod tag;
+#[cfg(test)]
+mod testing;
 mod transition;
 
 pub use blend::BlendMode;
