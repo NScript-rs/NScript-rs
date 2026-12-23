@@ -185,6 +185,15 @@ impl Memory {
         self.labels.insert(log_name(name));
     }
 
+    /// Forgets all variables, arrays and aliases. The logs stay.
+    pub(crate) fn forget(&mut self) {
+        *self = Self {
+            files: std::mem::take(&mut self.files),
+            labels: std::mem::take(&mut self.labels),
+            ..Self::default()
+        };
+    }
+
     /// Clears the variables below `end`, as `reset` does. Limits, arrays and aliases stay.
     pub fn clear_below(&mut self, end: i32) {
         for (_, number) in self.numbers.range_mut(0..end.max(0)) {

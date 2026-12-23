@@ -201,6 +201,7 @@ impl Engine {
                 .len()
                 .saturating_sub(self.saving.max_pages);
             self.saving.pages.drain(..extra);
+            self.extras.keep_tag(self.saving.max_pages);
         }
     }
 

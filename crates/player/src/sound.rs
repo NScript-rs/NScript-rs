@@ -97,7 +97,8 @@ impl SoundPlayer {
                 self.lock().stop(Slot::Wave);
             }
             "bgmfadein" | "mp3fadein" => self.fade_in = int(0).max(0) as u32,
-            "bgmfadeout" | "mp3fadeout" => self.fade_out = int(0).max(0) as u32,
+            // CD tracks play as files, in the place of music.
+            "bgmfadeout" | "mp3fadeout" | "cdfadeout" => self.fade_out = int(0).max(0) as u32,
             "bgmvol" | "mp3vol" => self.lock().set_music_volume(volume(0)),
             "sevol" => self.lock().set_effect_volume(volume(0)),
             "voicevol" => self.lock().set_voice_volume(volume(0)),

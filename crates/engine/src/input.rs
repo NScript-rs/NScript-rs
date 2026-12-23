@@ -9,6 +9,8 @@ pub enum Input {
     },
     /// The left button, at the last position of the pointer.
     Click,
+    /// The left button goes down. [`Input::Click`] follows when it comes up.
+    MouseDown,
     RightClick,
     WheelUp,
     WheelDown,
@@ -29,6 +31,8 @@ pub enum Key {
     PageUp,
     PageDown,
     Tab,
+    /// F1 to F12.
+    F(u8),
     /// `s`, which skips text until the next key or click.
     S,
     /// `a`, which turns pages by itself until the next key or click.

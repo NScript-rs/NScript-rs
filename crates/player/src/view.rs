@@ -40,6 +40,17 @@ impl View {
         )
     }
 
+    /// The window pixel in the middle of a game pixel.
+    pub fn to_window(self, game: (u32, u32), x: i32, y: i32) -> (f64, f64) {
+        let scale = |at: i32, start: u32, size: u32, game: u32| {
+            f64::from(start) + (f64::from(at) + 0.5) * f64::from(size) / f64::from(game.max(1))
+        };
+        (
+            scale(x, self.x, self.width, game.0),
+            scale(y, self.y, self.height, game.1),
+        )
+    }
+
     /// Draws the picture into a window of the given width, with black around it.
     pub fn draw(self, picture: &Surface, window: &mut [u32], window_width: u32) {
         let resized;
@@ -83,6 +94,8 @@ mod tests {
         assert_eq!(view.to_game((640, 480), 1679.0, 1079.0), (639, 479));
         assert_eq!(view.to_game((640, 480), 0.0, 540.0), (-107, 240));
         assert_eq!(View::new((640, 480), (640, 960)).y, 240);
+        let (x, y) = view.to_window((640, 480), 100, 50);
+        assert_eq!(view.to_game((640, 480), x, y), (100, 50));
     }
 
     #[test]

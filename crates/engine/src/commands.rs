@@ -33,14 +33,15 @@ pub(crate) fn hides_text(command: &str) -> bool {
         command,
         "bg" | "ld" | "cl" | "humanorder" | "print" | "lsp" | "lsph" | "lsp2" | "lsph2" | "lsp2add"
             | "lsph2add" | "lsp2sub" | "lsph2sub" | "csp" | "csp2" | "vsp" | "vsp2" | "msp" | "msp2"
-            | "amsp" | "amsp2" | "btnwait" | "btnwait2" | "selectbtnwait"
+            | "logsp" | "logsp2" | "logsp2utf" | "amsp" | "amsp2" | "btnwait" | "btnwait2"
+            | "selectbtnwait"
     );
     hides
 }
 
 /// Whether the text window appears before this command.
 pub(crate) fn shows_text(command: &str) -> bool {
-    matches!(command, "select" | "selgosub" | "selnum")
+    matches!(command, "select" | "selgosub" | "selnum" | "puttext")
 }
 
 impl Engine {
@@ -249,6 +250,7 @@ impl Engine {
 
             "btndef" | "bclear" => {
                 self.buttons.clear();
+                self.extras.new_buttons();
                 self.button_time = None;
                 if name == "btndef" && !a.is_word(0, b"clear") {
                     self.set_button_image(a.bytes(0));
@@ -334,7 +336,8 @@ impl Engine {
 
             _ if self.text_command(name, a)?
                 || self.save_command(name, a)?
-                || self.menu_command(name, a)? => {}
+                || self.menu_command(name, a)?
+                || self.extra_command(name, a)? => {}
             _ if is_sound(name) => {
                 self.sounds.follow(name, a);
                 let args = args.to_vec();
@@ -389,6 +392,7 @@ impl Engine {
         self.skipping = false;
         self.reset_text();
         self.saving.pages.clear();
+        self.extras.forget_tags();
         self.saving.page_is_new = true;
         self.requests.extend(self.sounds.stop_requests());
         self.sounds = Sounds::default();

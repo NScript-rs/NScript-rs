@@ -328,6 +328,18 @@ impl TextWindow {
         self.painter.new_line(&mut self.pen);
     }
 
+    /// Ponscripter's `br2`: a new line whose height is this percentage of the usual one.
+    pub fn br_percent(&mut self, percent: i32) {
+        let size = self.pen.style.size[0].max(self.pen.style.size[1]);
+        let old = self.pen.inline_size;
+        self.pen.inline_size = size
+            .saturating_mul(percent)
+            .saturating_div(100)
+            .clamp(1, 1024);
+        self.br();
+        self.pen.inline_size = old;
+    }
+
     /// The text of this page, to save it or to show it again with
     /// [`show_page`](Self::show_page). Its bytes are the game's text with marks of our own.
     pub fn page(&self) -> &[u8] {

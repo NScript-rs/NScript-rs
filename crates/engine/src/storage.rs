@@ -19,6 +19,17 @@ pub struct SaveTime {
     pub minute: u32,
 }
 
+/// The present time, in local time.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct LocalTime {
+    pub year: u32,
+    pub month: u32,
+    pub day: u32,
+    pub hour: u32,
+    pub minute: u32,
+    pub second: u32,
+}
+
 /// Where a game keeps the files that it writes. Names are in the encoding of the script, may
 /// have folders in them, and come from untrusted scripts.
 pub trait Storage {
@@ -26,6 +37,10 @@ pub trait Storage {
     fn write(&mut self, name: &[u8], data: &[u8]) -> io::Result<()>;
     /// `None` if there is no such file.
     fn saved_at(&mut self, name: &[u8]) -> Option<SaveTime>;
+    /// The present time, for `date` and `time`. `None` if it is not known.
+    fn now(&mut self) -> Option<LocalTime> {
+        None
+    }
 }
 
 /// Keeps files only as long as the program runs.
@@ -84,6 +99,18 @@ impl Storage for Folder {
             day: time.day(),
             hour: time.hour(),
             minute: time.minute(),
+        })
+    }
+
+    fn now(&mut self) -> Option<LocalTime> {
+        let time = Local::now();
+        Some(LocalTime {
+            year: u32::try_from(time.year()).ok()?,
+            month: time.month(),
+            day: time.day(),
+            hour: time.hour(),
+            minute: time.minute(),
+            second: time.second(),
         })
     }
 }

@@ -22,7 +22,7 @@ use nscript_engine::{Engine, Folder, Input, Key, Request, Waiting};
 use nscript_text::Font;
 use winit::{
     application::ApplicationHandler,
-    dpi::LogicalSize,
+    dpi::{LogicalSize, PhysicalPosition},
     event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent},
     event_loop::{ActiveEventLoop, ControlFlow, EventLoop, OwnedDisplayHandle},
     keyboard::{Key as WindowKey, NamedKey},
@@ -119,6 +119,23 @@ impl Player {
         Ok(())
     }
 
+    fn set_fullscreen(&mut self, fullscreen: bool) {
+        self.fullscreen = fullscreen;
+        self.engine.set_fullscreen(fullscreen);
+        self.apply_fullscreen();
+    }
+
+    /// Not every system lets a program move the pointer.
+    fn move_cursor(&self, x: i32, y: i32) -> Result<(), Box<dyn Error>> {
+        if let Some(Screen { window, .. }) = &self.screen {
+            let size = window.inner_size();
+            let game = self.game_size();
+            let (x, y) = View::new(game, (size.width, size.height)).to_window(game, x, y);
+            window.set_cursor_position(PhysicalPosition::new(x, y))?;
+        }
+        Ok(())
+    }
+
     fn apply_fullscreen(&self) {
         if let Some(Screen { window, .. }) = &self.screen {
             window.set_fullscreen(self.fullscreen.then_some(Fullscreen::Borderless(None)));
@@ -160,6 +177,11 @@ impl Player {
                 None => Ok(()),
             },
             Request::Warning(message) => Err(message.into()),
+            Request::Fullscreen(fullscreen) => {
+                self.set_fullscreen(fullscreen);
+                Ok(())
+            }
+            Request::MoveCursor { x, y } => self.move_cursor(x, y),
             other => Err(format!("not supported yet: {other:?}").into()),
         };
         if let Err(e) = result {
@@ -195,8 +217,7 @@ impl Player {
         };
         if is_fullscreen_key {
             if !repeat {
-                self.fullscreen = !self.fullscreen;
-                self.apply_fullscreen();
+                self.set_fullscreen(!self.fullscreen);
             }
             return;
         }
@@ -211,6 +232,17 @@ impl Player {
             WindowKey::Named(NamedKey::PageUp) => Key::PageUp,
             WindowKey::Named(NamedKey::PageDown) => Key::PageDown,
             WindowKey::Named(NamedKey::Tab) => Key::Tab,
+            WindowKey::Named(NamedKey::F1) => Key::F(1),
+            WindowKey::Named(NamedKey::F2) => Key::F(2),
+            WindowKey::Named(NamedKey::F3) => Key::F(3),
+            WindowKey::Named(NamedKey::F4) => Key::F(4),
+            WindowKey::Named(NamedKey::F5) => Key::F(5),
+            WindowKey::Named(NamedKey::F6) => Key::F(6),
+            WindowKey::Named(NamedKey::F7) => Key::F(7),
+            WindowKey::Named(NamedKey::F8) => Key::F(8),
+            WindowKey::Named(NamedKey::F9) => Key::F(9),
+            WindowKey::Named(NamedKey::F10) => Key::F(10),
+            WindowKey::Named(NamedKey::F12) => Key::F(12),
             WindowKey::Character(c) if c.eq_ignore_ascii_case("s") => Key::S,
             WindowKey::Character(c) if c.eq_ignore_ascii_case("a") => Key::A,
             _ => return,
@@ -247,6 +279,11 @@ impl ApplicationHandler for Player {
                     self.input(Input::Move { x, y });
                 }
             }
+            WindowEvent::MouseInput {
+                state: ElementState::Pressed,
+                button: MouseButton::Left,
+                ..
+            } => self.input(Input::MouseDown),
             WindowEvent::MouseInput {
                 state: ElementState::Released,
                 button,
@@ -345,6 +382,7 @@ fn run(options: Options) -> Result<(), Box<dyn Error>> {
     let (sound, _stream) = device.unzip();
 
     let event_loop = EventLoop::new()?;
+    engine.set_fullscreen(options.fullscreen);
     let mut player = Player {
         engine,
         sound,

@@ -13,6 +13,7 @@ use crate::{
     Assets, Input, Key, MemoryStorage, Storage,
     buttons::{Buttons, Control, Look, parse_control},
     effect::{Effect, Effects, Running},
+    extras::Extras,
     images,
     menu::{Menu, MenuSettings, Page},
     saving::Saving,
@@ -33,6 +34,10 @@ pub enum Request {
     },
     /// Play a sound effect on a channel, from a button.
     ButtonSound { channel: i32, file: Vec<u8> },
+    /// Put the pointer at this place of the game.
+    MoveCursor { x: i32, y: i32 },
+    /// Cover the whole screen, or go back to a window.
+    Fullscreen(bool),
     /// The window title, in the encoding of the script.
     Title(Vec<u8>),
     /// Something went wrong that the player should know, such as a save that was not written.
@@ -124,6 +129,7 @@ pub struct Engine {
     pub(crate) vm: Vm,
     pub(crate) files: Files,
     pub(crate) saving: Saving,
+    pub(crate) extras: Extras,
     pub(crate) sounds: Sounds,
     /// `rmode`: whether a right click opens the menu.
     pub(crate) menu_enabled: bool,
@@ -200,6 +206,7 @@ impl Engine {
                 storage: Box::new(MemoryStorage::default()),
             },
             saving: Saving::default(),
+            extras: Extras::default(),
             sounds: Sounds::default(),
             menu_enabled: true,
             menu_settings: MenuSettings::default(),
@@ -393,7 +400,8 @@ impl Engine {
                 self.feed_text(text, mode);
             }
             Event::Newline => self.text.end_line(),
-            Event::Pretext(_) => {
+            Event::Pretext(tag) => {
+                self.extras.set_tag(&tag);
                 if let Some(label) = self.tag_routine.clone() {
                     self.vm.gosub(&label)?;
                 }
@@ -568,6 +576,9 @@ impl Engine {
     }
 
     pub fn input(&mut self, input: Input) {
+        if self.extra_input(input) {
+            return;
+        }
         if self.text_settings.automatic && !matches!(input, Input::Move { .. } | Input::Skip(false))
         {
             self.stop_automatic();
@@ -609,7 +620,7 @@ impl Engine {
             Input::Press(Key::Left) if self.uses_cursor => self.press_special(-43),
             Input::Press(Key::Up) => self.move_to_button(1),
             Input::Press(Key::Down) => self.move_to_button(-1),
-            Input::WheelUp | Input::Press(_) => {}
+            Input::MouseDown | Input::WheelUp | Input::Press(_) => {}
         }
     }
 
@@ -724,11 +735,12 @@ impl Engine {
     }
 
     /// Ends `btnwait` and similar commands with this result.
-    fn press_button(&mut self, number: i32) {
+    pub(crate) fn press_button(&mut self, number: i32) {
         let Wait::Button { target, clears, .. } = std::mem::replace(&mut self.wait, Wait::Nothing)
         else {
             return;
         };
+        self.extras.end_button_wait();
         let elapsed = self.now - self.button_wait_start;
         self.button_wait_time = i32::try_from(elapsed).unwrap_or(i32::MAX);
         if let Some(target) = target {
@@ -791,7 +803,7 @@ impl Engine {
         if !self.offers_buttons() {
             return;
         }
-        let over = self.buttons.at(self.pointer.x, self.pointer.y);
+        let over = self.button_under(self.pointer.x, self.pointer.y);
         if over == self.buttons.over {
             return;
         }

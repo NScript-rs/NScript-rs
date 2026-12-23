@@ -8,8 +8,8 @@
 use std::{collections::HashMap, sync::Arc};
 
 use nscript_script::{
-    ArgValue, Dialect, Header, IntArg, Labels, Reader, Shape, Source, TextMode, Token, VarRef,
-    commands,
+    ArgValue, Dialect, Header, IntArg, Labels, Language, Reader, Shape, Source, TextMode, Token,
+    VarRef, commands,
 };
 
 use crate::{
@@ -519,6 +519,25 @@ impl Vm {
             self.pos = body;
         }
         Ok(())
+    }
+
+    /// `definereset`: goes back to the definition section with nothing defined.
+    pub fn define_again(&mut self) -> Result<()> {
+        self.defining = true;
+        self.frames.clear();
+        self.user_commands.clear();
+        self.leaving_loop = false;
+        self.last_tilde = None;
+        self.memory.forget();
+        self.goto(b"define")
+    }
+
+    /// `showlangjp` and `showlangen`: which lines of a script for two languages are read.
+    /// Dialects without such lines stay as they are.
+    pub fn set_language(&mut self, language: Language) {
+        if self.dialect.language.is_some() {
+            self.dialect.language = Some(language);
+        }
     }
 
     /// Goes to the start of the game with the local variables cleared.
