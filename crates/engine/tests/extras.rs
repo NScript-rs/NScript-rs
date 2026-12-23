@@ -276,3 +276,28 @@ fn a_log_sprite_has_line_breaks() {
     let game = Game::new("", body);
     assert_eq!((game.pixel(3, 3), game.pixel(3, 23)), (0xff0000, 0xff0000));
 }
+
+#[test]
+fn a_line_without_a_tag_clears_the_name() {
+    let body = "*start\n[Rena]あ\\\nい\\\nclick\n*tag\ngettag $1\nadd $2,$1+\",\"\nreturn";
+    let mut game = Game::new("pretextgosub *tag", body);
+    assert_eq!(game.str(1), "Rena");
+    game.input(Input::Click);
+    assert_eq!((game.str(1).as_str(), game.str(2).as_str()), ("", "Rena,,"));
+}
+
+#[test]
+fn a_text_sprite_shows_a_variable() {
+    let picture = |text: &str| {
+        let body = format!(
+            "*start\nmov $5,\"あい\"\nlsp 1,\":s/20,20,0;#ffffff{text}\",0,0\nprint 1\nclick"
+        );
+        let game = Game::new("numalias who,5", &body);
+        game.engine.screen().pixels().to_vec()
+    };
+    let words = picture("あい");
+    assert_eq!(picture("$5"), words);
+    assert_eq!(picture("$who"), words);
+    assert_eq!(picture("$5+$5"), words);
+    assert_ne!(picture("う$5"), words);
+}

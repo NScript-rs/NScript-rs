@@ -32,7 +32,14 @@ pub(crate) fn load_sprite(
         if colors.is_empty() {
             colors.push(0xffffff);
         }
-        let image = text.draw_sprite(&tag.name, &style, &colors, true);
+        // A text that starts with a variable is only that variable.
+        let variable = tag.name.split(|&b| b == b'+').next();
+        let variable = variable.filter(|v| v.starts_with(b"$"));
+        let words = match variable.map(|v| vm.evaluate_str(v)) {
+            Some(Ok((value, _))) => value,
+            _ => tag.name,
+        };
+        let image = text.draw_sprite(&words, &style, &colors, true);
         let animation = Animation {
             durations: vec![0; colors.len()],
             loop_mode: LoopMode::Manual,
