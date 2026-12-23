@@ -64,7 +64,7 @@ pub struct Slot {
     pub pitch: [i32; 2],
     /// Red, green, blue.
     pub window_color: [u8; 3],
-    /// 0 when the window is a picture, else 0xff.
+    /// 0 for a plain colour, 0xff when the window is a picture.
     pub window_alpha: u8,
     pub text_speed_wait: i32,
     /// Left, top, right and bottom of the window, the last two inclusive.
@@ -290,7 +290,7 @@ pub struct Unknown {
     /// The first integer. `None` writes the usual one: 2 for ONScripter 2.08 and the magic-less
     /// layout, else 1.
     pub revision: Option<i32>,
-    /// Before `rmode`: 0.
+    /// Before `rmode`: 0. NScripter writes the length of the present page's text in bytes.
     pub after_font_style: i32,
     /// After the portraits: 0, 0, 0.
     pub after_portraits: [i32; 3],
@@ -298,7 +298,7 @@ pub struct Unknown {
     pub before_sprites: [i32; 3],
     /// After `erase_window`: 1.
     pub after_erase_window: i32,
-    /// Before `button_image`: 1, 0, 1.
+    /// Before `button_image`: 1, 0, 1. NScripter 3.07 starts with 0.
     pub before_button_image: [i32; 3],
     /// After the arrays: 0.
     pub after_arrays: i32,
@@ -307,6 +307,7 @@ pub struct Unknown {
     /// Before the extended sprites: 0.
     pub before_sprites_ex: i32,
     /// After the extended sprites in ONScripter: 0, 0, (from 2.05: 1,) 0, 0, 0, 0.
+    /// The third is 0 or 1, probably 1 after `\\` has ended a page.
     pub after_sprites_ex: [i32; 7],
     /// Then, from 2.05: 0.
     pub after_sprites_ex_byte: u8,
@@ -398,9 +399,9 @@ impl Slot {
             font_size: [26, 26],
             pitch: [26, 28],
             window_color: [0x99; 3],
-            window_alpha: 0xff,
+            window_alpha: 0,
             text_speed_wait: -1,
-            window_rect: [0, 0, 639, 479],
+            window_rect: [0, 0, 640, 480],
             window_image: Vec::new(),
             background: b"black".to_vec(),
             portraits: Default::default(),
@@ -431,7 +432,7 @@ impl Slot {
             ruby_font: Vec::new(),
             sprites_ex: Vec::new(),
             human_pos: [160, 320, 480],
-            underline: 479,
+            underline: 480,
             text_pages: Vec::new(),
             page_tags: Vec::new(),
             second_text_pages: Vec::new(),

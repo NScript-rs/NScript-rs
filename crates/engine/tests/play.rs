@@ -2,6 +2,9 @@
 
 //! Small games, played by the test.
 
+#[path = "../../text/tests/font/mod.rs"]
+mod font;
+
 use nscript_engine::{Assets, Engine, Input, Key, Request, Waiting};
 use nscript_script::{Dialect, Encoding, Env};
 use nscript_vm::Vm;
@@ -20,13 +23,15 @@ struct Game {
 }
 
 impl Game {
-    /// A game of 640 by 480 with these definitions and this body.
+    /// A game of 640 by 480 with these definitions and this body. Its text appears at once.
     fn new(definitions: &str, body: &str) -> Self {
-        let script = format!("*define\neffectblank 0\n{definitions}\ngame\n{body}\nend\n");
+        let script = format!(
+            "*define\neffectblank 0\ndefaultspeed 0,0,0\n{definitions}\ngame\n{body}\nend\n"
+        );
         let dialect = Dialect::onscripter(Encoding::Utf8);
         let vm = Vm::new(script.into_bytes(), dialect, 1).unwrap();
         let mut game = Self {
-            engine: Engine::new(vm, Box::new(NoFiles)),
+            engine: Engine::new(vm, Box::new(NoFiles), font::font()),
             now: 1000,
         };
         game.after(0);
@@ -246,4 +251,84 @@ fn ponscripter_ranges() {
         (game.int(0), game.int(1), game.engine.waiting()),
         (8, 0, Waiting::Click)
     );
+}
+
+const WINDOW: &str = "setwindow 0,0,10,4,10,10,0,2,100,0,0,#ffffff,0,0,639,479";
+
+#[test]
+fn text_appears_one_character_at_a_time() {
+    let body = format!("*start\n{WINDOW}\nbg white,1\ntextcolor #ff0000\nああああ@ああ\\\nclick");
+    let mut game = Game::new("", &body);
+    let shown = |game: &Game| [5, 15, 25, 35, 45].map(|x| game.pixel(x, 5) == 0xff0000);
+    assert_eq!(shown(&game), [true, false, false, false, false]);
+    assert_eq!(game.after(99), Waiting::Time);
+    game.after(1);
+    assert_eq!(shown(&game), [true, true, false, false, false]);
+    // A click shows the rest, but only to the next wait.
+    assert_eq!(game.click(), Waiting::Click);
+    assert_eq!(shown(&game), [true, true, true, true, false]);
+    assert_eq!(game.click(), Waiting::Time);
+    assert_eq!(shown(&game), [true, true, true, true, true]);
+    assert_eq!(game.after(200), Waiting::Click);
+    // The next page is empty.
+    assert_eq!(game.click(), Waiting::Click);
+    assert_eq!(shown(&game), [false; 5]);
+}
+
+#[test]
+fn a_late_update_shows_all_characters_that_are_due() {
+    let body = format!("*start\n{WINDOW}\ntextspeed 20\nbg white,1\ntextcolor #ff0000\nああああ\\");
+    let mut game = Game::new("", &body);
+    game.after(45);
+    let shown = [5, 15, 25, 35].map(|x| game.pixel(x, 5) == 0xff0000);
+    assert_eq!(shown, [true, true, true, false]);
+}
+
+#[test]
+fn a_cursor_shows_where_text_waits() {
+    let body = format!(
+        "*start\n{WINDOW}\ntextspeed 0\nbg white,1\n\
+         setcursor 0,\">4,4,#00ff00\",1,2\nabssetcursor 1,\">4,4,#0000ff\",100,50\n\
+         あ@あ\\\nclick"
+    );
+    let mut game = Game::new("", &body);
+    assert_eq!(
+        (game.pixel(12, 3), game.pixel(101, 51)),
+        (0x00ff00, 0xffffff)
+    );
+    game.click();
+    assert_eq!(
+        (game.pixel(22, 3), game.pixel(101, 51)),
+        (0xffffff, 0x0000ff)
+    );
+    game.click();
+    assert_eq!(game.pixel(101, 51), 0xffffff);
+}
+
+#[test]
+fn choices_change_colour_under_the_pointer() {
+    let body = format!(
+        "*start\n{WINDOW}\nbg black,1\nselectcolor #00ff00,#ff0000\n\
+         select \"ああ\",*a,\"あ\",*b\n*a\nmov %0,1\nclick\n*b\nmov %0,2\nclick"
+    );
+    let mut game = Game::new("", &body);
+    assert_eq!((game.pixel(15, 5), game.pixel(5, 17)), (0xff0000, 0xff0000));
+    game.engine.input(Input::Move { x: 5, y: 17 });
+    assert_eq!((game.pixel(15, 5), game.pixel(5, 17)), (0xff0000, 0x00ff00));
+    game.click();
+    assert_eq!((game.int(0), game.pixel(5, 17)), (2, 0));
+}
+
+#[test]
+fn text_as_a_sprite() {
+    let body = "*start\nlsp 1,\":s/10,10,0;#ff0000#0000ffああ\",20,30\n\
+                strsp 2,\"あ\",50,60,5,1,10,10,0,0,0,0,#00ff00\nprint 1\nclick\n\
+                cell 1,1\nprint 1\nclick";
+    let mut game = Game::new("", body);
+    assert_eq!(
+        (game.pixel(35, 35), game.pixel(55, 65)),
+        (0xff0000, 0x00ff00)
+    );
+    game.click();
+    assert_eq!(game.pixel(35, 35), 0x0000ff);
 }

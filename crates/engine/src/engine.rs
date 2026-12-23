@@ -6,14 +6,15 @@ use std::collections::BTreeSet;
 
 use nscript_render::{Rect, Scene, Sprite, Surface, Transparency, Window, rgb};
 use nscript_script::{ArgValue, VarRef};
+use nscript_text::{Font, TextWindow};
 use nscript_vm::{Error, Event, Result, Vm};
 
 use crate::{
     Assets, Input, Key,
     buttons::{Buttons, Control, Look, parse_control},
     effect::{Effect, Effects, Running},
-    images,
-    text::{Step, TextBox},
+    images, text,
+    text::{TextCall, TextSettings},
 };
 
 /// Something for the application to do.
@@ -62,6 +63,11 @@ pub(crate) enum Wait {
     /// A click in the middle of text.
     TextClick {
         new_page: bool,
+        until: Option<u64>,
+    },
+    /// Until the next character appears.
+    Character {
+        until: u64,
     },
     Button {
         target: Option<VarRef>,
@@ -86,14 +92,6 @@ pub(crate) struct Choices {
     pub kind: ChoiceKind,
     pub items: Vec<(Vec<u8>, Vec<u8>)>,
     pub target: Option<VarRef>,
-}
-
-/// A `textgosub` call in the middle of text.
-#[derive(Clone, Debug)]
-struct TextCall {
-    /// Depth of the interpreter when the call is done.
-    depth: usize,
-    text: TextBox,
 }
 
 /// The wait that a `textgosub` routine was called for.
@@ -140,7 +138,8 @@ pub struct Engine {
     /// Indexes of `portraits` from front to back.
     pub(crate) portrait_order: Vec<usize>,
 
-    pub(crate) text: TextBox,
+    pub(crate) text: TextWindow,
+    pub(crate) text_settings: TextSettings,
     pub(crate) window: Option<Window>,
     /// The text window is on the screen.
     pub(crate) text_shown: bool,
@@ -150,8 +149,8 @@ pub struct Engine {
     pub(crate) tag_routine: Option<Vec<u8>>,
     pub(crate) text_wait: TextWait,
     /// Text is only partly shown.
-    in_text: bool,
-    text_calls: Vec<TextCall>,
+    pub(crate) in_text: bool,
+    pub(crate) text_calls: Vec<TextCall>,
 
     pub(crate) buttons: Buttons,
     pub(crate) button_image: Option<Surface>,
@@ -173,11 +172,12 @@ pub struct Engine {
 
 impl Engine {
     /// `vm` must not have run yet.
-    pub fn new(vm: Vm, assets: Box<dyn Assets>) -> Self {
+    pub fn new(vm: Vm, assets: Box<dyn Assets>, font: Font) -> Self {
         let (width, height) = (vm.header().width, vm.header().height);
         Self {
             scene: Scene::new(width, height),
             screen: Surface::new(width, height, rgb(0, 0, 0)),
+            text: text::new_window(&vm, font),
             vm,
             assets,
             now: 0,
@@ -198,7 +198,7 @@ impl Engine {
             portraits: [const { None }; 3],
             portrait_x: [1, 2, 3].map(|n| width as i32 * n / 4),
             portrait_order: vec![2, 1, 0],
-            text: TextBox::default(),
+            text_settings: TextSettings::default(),
             window: Some(Window::Shade {
                 area: Rect::new(0, 0, width as i32, height as i32),
                 color: [0x99; 3],
@@ -252,6 +252,7 @@ impl Engine {
             Wait::Ended => Waiting::Ended,
             Wait::Nothing
             | Wait::Effect(_)
+            | Wait::Character { .. }
             | Wait::Pause {
                 click_ends: false, ..
             } => Waiting::Time,
@@ -272,11 +273,15 @@ impl Engine {
             Wait::Ended => return None,
             // Effects are drawn as often as the application likes.
             Wait::Nothing | Wait::Effect(_) => return Some(self.now),
-            Wait::Pause { until, .. } => *until,
+            Wait::Pause { until, .. } | Wait::TextClick { until, .. } => *until,
+            Wait::Character { until } => Some(*until),
             Wait::Button { deadline, .. } => *deadline,
-            Wait::TextClick { .. } | Wait::Choice => None,
+            Wait::Choice => None,
         };
-        let sprites = self.scene.sprites.values().chain(&self.scene.portraits);
+        let sprites = self.scene.sprites.values();
+        let sprites = sprites
+            .chain(&self.scene.portraits)
+            .chain(&self.scene.overlays);
         sprites.filter_map(Sprite::next_change).chain(end).min()
     }
 
@@ -291,6 +296,12 @@ impl Engine {
             return Err(error);
         }
         self.advance_animations();
+        let result = self.run();
+        self.show_new_text();
+        result
+    }
+
+    fn run(&mut self) -> Result<()> {
         loop {
             self.advance_wait();
             if !matches!(self.wait, Wait::Nothing) {
@@ -306,9 +317,7 @@ impl Engine {
                 .is_some_and(|c| c.depth >= self.vm.depth())
             {
                 if let Some(call) = self.text_calls.pop() {
-                    // The routine may have moved or cleared the text.
-                    self.text.resume(call.text);
-                    self.in_text = true;
+                    self.end_text_call(call);
                 }
                 continue;
             }
@@ -324,6 +333,7 @@ impl Engine {
     }
 
     fn handle(&mut self, event: Event) -> Result<()> {
+        self.show_new_text();
         match event {
             Event::Command { name, args } => {
                 if self.text_shown && self.hides_window && crate::commands::hides_text(name) {
@@ -341,8 +351,7 @@ impl Engine {
                 self.postponed = Some(event);
             }
             Event::Text { text, mode } => {
-                self.text.feed(text, mode);
-                self.in_text = true;
+                self.feed_text(text, mode);
             }
             Event::Newline => self.text.end_line(),
             Event::Pretext(_) => {
@@ -362,66 +371,6 @@ impl Engine {
     /// Skips waits and shortens effects.
     pub(crate) fn is_skipping(&self) -> bool {
         self.skipping || self.control_held
-    }
-
-    fn advance_text(&mut self) -> Result<()> {
-        let step = self.text.step(self.vm.dialect().encoding);
-        let kind = match step {
-            Step::Done => {
-                self.in_text = false;
-                return Ok(());
-            }
-            Step::Wait {
-                duration,
-                click_ends,
-            } => {
-                if !self.is_skipping() {
-                    self.pause(Some(duration), click_ends);
-                }
-                return Ok(());
-            }
-            Step::Click { at_end: false } => TextWait::Click,
-            Step::Click { at_end: true } => TextWait::ClickAtLineEnd,
-            Step::NewPage => TextWait::NewPage,
-        };
-        if let Some(label) = self.text_routine.clone() {
-            self.text_wait = kind;
-            self.in_text = false;
-            let call = TextCall {
-                depth: self.vm.depth(),
-                text: self.text.clone(),
-            };
-            self.vm.gosub(&label)?;
-            self.text_calls.push(call);
-        } else {
-            let new_page = kind == TextWait::NewPage;
-            if self.is_skipping() {
-                self.end_text_click(new_page);
-            } else {
-                self.wait = Wait::TextClick { new_page };
-            }
-        }
-        Ok(())
-    }
-
-    fn end_text_click(&mut self, new_page: bool) {
-        if new_page {
-            self.new_page();
-        }
-    }
-
-    /// Clears the text and redraws the window.
-    pub(crate) fn new_page(&mut self) {
-        self.text.clear();
-        self.redraw_all();
-    }
-
-    /// Forgets text that is only partly shown, for a jump out of it.
-    pub(crate) fn reset_text(&mut self) {
-        self.in_text = false;
-        self.text_calls.clear();
-        self.text_wait = TextWait::None;
-        self.text.clear();
     }
 
     pub(crate) fn pause(&mut self, duration: Option<i32>, click_ends: bool) {
@@ -457,6 +406,14 @@ impl Engine {
             } if *until <= self.now => {
                 self.wait = Wait::Nothing;
             }
+            Wait::Character { until } if *until <= self.now => self.wait = Wait::Nothing,
+            &Wait::TextClick {
+                new_page,
+                until: Some(until),
+            } if until <= self.now => {
+                self.wait = Wait::Nothing;
+                self.end_text_click(new_page);
+            }
             Wait::Button {
                 deadline: Some(deadline),
                 ..
@@ -484,6 +441,7 @@ impl Engine {
         for area in changed {
             self.redraw(area);
         }
+        self.advance_cursor();
     }
 
     /// Copies part of the scene to the screen.
@@ -498,17 +456,25 @@ impl Engine {
 
     /// Puts the parts that the engine keeps by itself into the scene.
     fn compose(&mut self) {
-        let shown = if self.text_shown {
-            self.window.clone()
-        } else {
-            None
+        (self.scene.window, self.scene.text) = match self.text_shown {
+            true => (self.window.clone(), Some(self.text_sprite())),
+            false => (None, None),
         };
-        self.scene.window = shown;
-        let over = self.buttons.over.and_then(|i| self.buttons.list.get(i));
-        self.scene.overlays = match over.map(|b| &b.look) {
-            Some(Look::Image(image)) => vec![image.clone()],
-            _ => Vec::new(),
-        };
+        self.scene.overlays.clear();
+        for (i, button) in self.buttons.list.iter().enumerate().rev() {
+            let is_over = self.buttons.over == Some(i);
+            match &button.look {
+                Look::Image(image) if is_over => self.scene.overlays.push(image.clone()),
+                Look::Choice(image) => {
+                    let mut image = image.clone();
+                    image.set_cell(i32::from(is_over));
+                    self.scene.overlays.push(image);
+                }
+                Look::Image(_) | Look::Sprite { .. } => {}
+            }
+        }
+        let cursor = self.click_cursor();
+        self.scene.overlays.extend(cursor);
     }
 
     pub(crate) fn update_portraits(&mut self) {
@@ -610,7 +576,9 @@ impl Engine {
                 }
                 self.wait = Wait::Nothing;
             }
-            Wait::TextClick { new_page } => {
+            Wait::Character { .. } if real => self.rush_text(),
+            Wait::Character { .. } => self.wait = Wait::Nothing,
+            Wait::TextClick { new_page, .. } => {
                 let new_page = *new_page;
                 self.wait = Wait::Nothing;
                 self.end_text_click(new_page);

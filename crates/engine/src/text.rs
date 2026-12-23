@@ -1,184 +1,644 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-//! The text window, without glyphs.
-//!
-//! This keeps the position of the text and finds the waits in it. Drawing characters, ruby and
-//! line-break rules are still to come from a text crate, which will replace this.
+//! The text window: how text appears, the waits in it, and the commands that change its look.
 
-use nscript_render::Rect;
-use nscript_script::{Encoding, TextMode};
+use std::collections::HashMap;
 
-/// The numbers of `setwindow`, up to the shadow flag.
+use nscript_render::{Animation, Rect, Sprite, Window};
+use nscript_text::{Extent, Font, Fonts, Layout, PausedLine, Rules, Step, Style, TextWindow};
+use nscript_vm::{Result, Vm};
+
+use crate::{
+    Engine,
+    args::Args,
+    engine::{TextWait, Wait, area_of},
+    images,
+};
+
+/// Time for each character in milliseconds, before the script changes it.
+const DEFAULT_SPEEDS: [i32; 3] = [40, 20, 10];
+/// Characters that Ponscripter's word `basic` stands for in these commands.
+const BASIC_INDENTS: &str = "(—‘“「『（～｢";
+const BASIC_BREAKS: &str = " -–—";
+
+/// A `textgosub` call in the middle of text.
+pub(crate) struct TextCall {
+    /// Depth of the interpreter when the call is done.
+    pub depth: usize,
+    line: PausedLine,
+}
+
+/// The picture shown while a click is awaited.
 #[derive(Clone, Debug)]
-pub(crate) struct Style {
-    pub x: i32,
-    pub y: i32,
-    pub columns: i32,
-    /// Character size plus space.
-    pub pitch: [i32; 2],
+struct Cursor {
+    sprite: Sprite,
+    x: i32,
+    y: i32,
+    /// On the screen, instead of from the end of the text.
+    absolute: bool,
 }
 
-impl Default for Style {
+/// Everything about text that is not in the text window itself.
+pub(crate) struct TextSettings {
+    /// `defaultspeed`: slow, normal and fast.
+    speeds: [i32; 3],
+    /// The one of them that the player chose.
+    speed: usize,
+    /// `h_speedpercent`.
+    speed_percent: i32,
+    /// `autoclick`: a wait for a click ends by itself after this time.
+    autoclick: Option<i32>,
+    /// `selectcolor`, for a choice without and with the pointer on it.
+    choice_colors: [u32; 2],
+    shade_distance: [i32; 2],
+    /// For `@` and for `\`. The outer `None` means that the default is not loaded yet.
+    cursors: [Option<Option<Cursor>>; 2],
+    /// `h_defwindow`: the arguments after the name.
+    windows: HashMap<Vec<u8>, Vec<nscript_script::ArgValue>>,
+    /// When the next character is due.
+    next_character: u64,
+    /// A click showed the rest of the text up to the next wait.
+    rushed: bool,
+    /// Part of the screen where text or the cursor changed.
+    stale: Option<Rect>,
+    /// Where the cursor is on the screen.
+    cursor_area: Option<Rect>,
+}
+
+impl Default for TextSettings {
     fn default() -> Self {
-        // ONScripter's window before `setwindow`.
         Self {
-            x: 8,
-            y: 16,
-            columns: 23,
-            pitch: [26, 28],
+            speeds: DEFAULT_SPEEDS,
+            speed: 1,
+            speed_percent: 100,
+            autoclick: None,
+            choice_colors: [0xaaaaaa, 0xffffff],
+            shade_distance: [1, 1],
+            cursors: [None, None],
+            windows: HashMap::new(),
+            next_character: 0,
+            rushed: false,
+            stale: None,
+            cursor_area: None,
         }
     }
 }
 
-/// What the text needs before it can go on.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Step {
-    /// `@`. `at_end` is set if nothing follows on the line.
-    Click {
-        at_end: bool,
-    },
-    /// `\`: a click, then a new page.
-    NewPage,
-    /// `!w` and `!d`, in milliseconds. A click ends the second.
-    Wait {
-        duration: i32,
-        click_ends: bool,
-    },
-    Done,
+pub(crate) fn new_window(vm: &Vm, font: Font) -> TextWindow {
+    let layout = match vm.dialect().is_ponscripter() {
+        true => Layout::Ponscripter,
+        false => Layout::Grid,
+    };
+    let rules = Rules::new(vm.dialect().encoding, layout);
+    TextWindow::new(
+        vm.header().width,
+        vm.header().height,
+        Fonts::new(font),
+        rules,
+    )
 }
 
-#[derive(Clone, Debug, Default)]
-pub(crate) struct TextBox {
-    pub style: Style,
-    /// Position in half-width characters and in lines.
-    pub column: i32,
-    pub row: i32,
-    text: Vec<u8>,
-    pos: usize,
-    half_width: bool,
-}
-
-impl TextBox {
-    pub fn feed(&mut self, text: Vec<u8>, mode: TextMode) {
-        self.text = text;
-        self.pos = 0;
-        self.half_width = mode == TextMode::HalfWidth;
-    }
-
-    /// Goes on with text that a subroutine interrupted, at the present position.
-    pub fn resume(&mut self, interrupted: Self) {
-        self.text = interrupted.text;
-        self.pos = interrupted.pos;
-        self.half_width = interrupted.half_width;
-    }
-
-    /// Goes on to the next wait.
-    pub fn step(&mut self, encoding: Encoding) -> Step {
-        while let Some(&b) = self.text.get(self.pos) {
-            let length = encoding.char_len(b);
-            self.pos += length;
-            let next = self.text.get(self.pos).copied();
-            match b {
-                b'@' => {
-                    return Step::Click {
-                        at_end: self.at_end(),
-                    };
-                }
-                b'\\' => return Step::NewPage,
-                // `_` makes the character after it an ordinary one.
-                b'_' if matches!(next, Some(b'@' | b'\\')) => self.pos += 1,
-                b'!' if !self.half_width && matches!(next, Some(b'w' | b'd')) => {
-                    self.pos += 1;
-                    let click_ends = next == Some(b'd');
-                    return Step::Wait {
-                        duration: self.number(),
-                        click_ends,
-                    };
-                }
-                b'!' if !self.half_width && next == Some(b's') => {
-                    self.pos += 1;
-                    self.number();
-                }
-                b'#' if !self.half_width => self.pos += 6,
-                b' ' | b'\t' if !self.half_width => {}
-                _ => self.advance(if length > 1 { 2 } else { 1 }),
+impl Engine {
+    /// Carries out a command that is about text. Returns whether it is one.
+    pub(crate) fn text_command(&mut self, name: &str, a: Args<'_>) -> Result<bool> {
+        match name {
+            "setwindow" | "setwindow3" => {
+                let extent = Extent::Cells(a.int(2), a.int(3));
+                let place = Args(&a.0[12..]);
+                self.set_window(a, extent, [a.int(4), a.int(5)], 6, place);
             }
+            "setwindow2" => {
+                match a.color(0) {
+                    Some(color) => {
+                        let area = match &self.window {
+                            Some(Window::Shade { area, .. }) => *area,
+                            Some(Window::Image(sprite)) => area_of(sprite),
+                            None => self.screen.rect(),
+                        };
+                        self.window = Some(Window::Shade { area, color });
+                    }
+                    None => self.set_window_image(a.bytes(0), None),
+                }
+                self.redraw_all();
+            }
+            "h_defwindow" => {
+                let window = a.0.get(1..).unwrap_or_default();
+                self.text_settings
+                    .windows
+                    .insert(a.bytes(0).to_vec(), window.to_vec());
+            }
+            "h_usewindow" | "h_usewindow3" => {
+                if let Some(window) = self.text_settings.windows.get(a.bytes(0)).cloned() {
+                    let a = Args(&window);
+                    let extent = Extent::Pixels(a.int(2), a.int(3));
+                    let place = Args(&a.0[11..]);
+                    self.set_window(a, extent, [a.int(4); 2], 5, place);
+                }
+            }
+            "erasetextwindow" => self.hides_window = a.int(0) != 0,
+            "texton" if !self.text_shown => self.show_window(true),
+            "textoff" if self.text_shown => self.show_window(false),
+            "texton" | "textoff" => {}
+            "textclear" => self.new_page(),
+
+            "br" => self.text.br(),
+            "locate" => self.text.locate(Some(a.int(0)), Some(a.int(1))),
+            "h_locate" => {
+                let place = |i| Some(a.int(i)).filter(|&v| v >= 0);
+                self.text.locate_pixels(place(0), place(1));
+            }
+            "h_centreline" => {
+                let width = self.text.text_width(a.bytes(0), &self.text.style().clone());
+                let x = (self.screen.width() as i32 - width) / 2 - self.text.style().x;
+                self.text.locate_pixels(Some(x), None);
+            }
+            "getcursorpos" => {
+                let (x, y) = self.text.cursor();
+                self.store(a.target(0), x)?;
+                self.store(a.target(1), y)?;
+            }
+            "h_textextent" => {
+                let mut style = self.text.style().clone();
+                if a.len() > 4 {
+                    style.size = [a.int(2), a.int(3)];
+                    style.space[0] = a.int(4);
+                }
+                let width = self.text.text_width(a.bytes(1), &style);
+                self.store(a.target(0), width)?;
+            }
+            "h_textheight" => {
+                let lines: Vec<_> = (1..a.len()).map(|i| a.bytes(i)).collect();
+                let height = self.text.text_height(&lines);
+                self.store(a.target(0), height)?;
+            }
+            "texec" => match self.text_wait {
+                TextWait::NewPage => self.new_page(),
+                TextWait::ClickAtLineEnd => self.text.end_line(),
+                TextWait::Click | TextWait::None => {}
+            },
+
+            "textcolor" => {
+                if let Some(color) = a.color(0) {
+                    self.text.set_color(hex(color));
+                }
+            }
+            "textspeed" => self.text.set_delay(u32::try_from(a.int(0)).ok()),
+            "defaultspeed" => self.text_settings.speeds = [a.int(0), a.int(1), a.int(2)],
+            "h_speedpercent" => self.text_settings.speed_percent = a.int(0).max(1),
+            "autoclick" => self.text_settings.autoclick = Some(a.int(0)).filter(|&t| t > 0),
+            "shadedistance" => {
+                self.text_settings.shade_distance = [a.int(0), a.int(1)].map(|d| match d {
+                    0 => 1,
+                    d => d,
+                });
+            }
+            "tateyoko" => self.text.set_vertical(a.int(0) != 0),
+            "indent" => self.text.rules_mut().indent = a.int(0),
+            "clickstr" => {
+                let chars = self.characters(a.bytes(0));
+                let rules = self.text.rules_mut();
+                rules.click_chars = chars;
+                rules.click_page_lines = a.int(1);
+            }
+            "kinsoku" => self.text.rules_mut().kinsoku = a.is_word(0, b"on"),
+            "addkinsoku" => {
+                let (start, end) = (self.characters(a.bytes(0)), self.characters(a.bytes(1)));
+                let rules = self.text.rules_mut();
+                rules.no_line_start.extend(start);
+                rules.no_line_end.extend(end);
+            }
+            "rubyon" => {
+                let size = (a.len() >= 2).then(|| [a.int(0), a.int(1)]);
+                self.text.rules_mut().ruby = Some(size);
+            }
+            "rubyoff" => self.text.rules_mut().ruby = None,
+            "h_mapfont" => {
+                let font = self.assets.read(a.bytes(1)).and_then(Font::new);
+                if let (Some(font), Ok(number)) = (font, usize::try_from(a.int(0))) {
+                    self.text.fonts_mut().map(number, font);
+                }
+            }
+            "h_fontstyle" => {
+                let face = self.text.rules().default_face;
+                self.text.rules_mut().default_face = font_style(a.bytes(0), face);
+            }
+            "h_indentstr" | "pindentstr" => {
+                let basic = a
+                    .is_word(0, b"basic")
+                    .then(|| BASIC_INDENTS.chars().collect());
+                let chars = basic.unwrap_or_else(|| self.characters(a.bytes(0)));
+                self.text.rules_mut().indent_chars = chars;
+            }
+            "h_breakstr" | "pbreakstr" => {
+                let basic = a
+                    .is_word(0, b"basic")
+                    .then(|| BASIC_BREAKS.chars().collect());
+                let chars = basic.unwrap_or_else(|| self.characters(a.bytes(0)));
+                self.text.rules_mut().break_chars = chars;
+            }
+            "h_ligate" => self.set_ligature(a),
+
+            "selectcolor" => {
+                if let (Some(on), Some(off)) = (a.color(0), a.color(1)) {
+                    self.text_settings.choice_colors = [hex(off), hex(on)];
+                }
+            }
+            "setcursor" | "abssetcursor" => {
+                let number = usize::from(a.int(0) != 0);
+                let absolute = name == "abssetcursor";
+                let cursor = self.load_cursor(a.bytes(1), a.int(2), a.int(3), absolute);
+                self.text_settings.cursors[number] = Some(cursor);
+            }
+            "strsp" | "strsph" => self.load_text_sprite(a, name == "strsp"),
+            _ => return Ok(false),
         }
-        Step::Done
+        Ok(true)
     }
 
-    fn at_end(&self) -> bool {
-        let rest = self.text.get(self.pos..).unwrap_or_default();
-        rest.iter().all(|b| matches!(b, b' ' | b'\t'))
-    }
-
-    fn number(&mut self) -> i32 {
-        let mut value = 0i32;
-        while let Some(digit @ b'0'..=b'9') = self.text.get(self.pos) {
-            value = value
-                .saturating_mul(10)
-                .saturating_add(i32::from(digit - b'0'));
-            self.pos += 1;
-        }
-        value
-    }
-
-    fn advance(&mut self, half_widths: i32) {
-        if self.column + half_widths > self.style.columns.saturating_mul(2) {
-            self.new_line();
-        }
-        self.column += half_widths;
-    }
-
-    /// Ends a line of text. An empty line does not count.
-    pub fn end_line(&mut self) {
-        if self.column > 0 {
-            self.new_line();
-        }
-    }
-
-    pub fn new_line(&mut self) {
-        self.column = 0;
-        self.row = self.row.saturating_add(1);
-    }
-
-    pub fn clear(&mut self) {
-        (self.column, self.row) = (0, 0);
-    }
-
-    /// Position of the next character on the screen.
-    pub fn cursor(&self) -> (i32, i32) {
-        let [width, height] = self.style.pitch;
-        let x = self.column.saturating_mul(width) / 2;
-        (
-            self.style.x.saturating_add(x),
-            self.style.y.saturating_add(self.row.saturating_mul(height)),
-        )
-    }
-
-    /// Reserves space for a choice at the present position, and moves below it.
-    pub fn place_choice(&mut self, text: &[u8]) -> Rect {
-        let (x, y) = self.cursor();
-        let (column, row) = (self.column, self.row);
-        for _ in 0..text.len() {
-            self.advance(1);
-        }
-        let columns = if self.row == row {
-            self.column - column
-        } else {
-            self.style.columns * 2
+    /// `setwindow` and similar commands. `rest` is the index of the spaces between characters,
+    /// after which all of them have the same arguments. `place` is where the window is.
+    fn set_window(
+        &mut self,
+        a: Args<'_>,
+        extent: Extent,
+        size: [i32; 2],
+        rest: usize,
+        place: Args<'_>,
+    ) {
+        let style = Style {
+            x: a.int(0),
+            y: a.int(1),
+            extent,
+            size,
+            space: [a.int(rest), a.int(rest + 1)],
+            bold: a.int(rest + 3) != 0,
+            shadow: (a.int(rest + 4) != 0).then_some(self.text_settings.shade_distance),
+            ..Style::default()
         };
-        let [width, height] = self.style.pitch;
-        self.row += 1;
-        let area = Rect::new(
+        self.text
+            .set_style(style, u32::try_from(a.int(rest + 2)).ok());
+        self.text.clear();
+        let (x, y) = (place.int(0), place.int(1));
+        match a.color(rest + 5) {
+            Some(color) => {
+                let width = place.int(2).saturating_sub(x).saturating_add(1);
+                let height = place.int(3).saturating_sub(y).saturating_add(1);
+                let area = Rect::new(x, y, width, height);
+                self.window = Some(Window::Shade { area, color });
+            }
+            None => self.set_window_image(a.bytes(rest + 5), Some((x, y))),
+        }
+        self.text_shown = false;
+        self.redraw_all();
+    }
+
+    /// Without a place the new image takes that of the old one.
+    fn set_window_image(&mut self, name: &[u8], place: Option<(i32, i32)>) {
+        let old = match &self.window {
+            Some(Window::Image(sprite)) => (sprite.x, sprite.y),
+            Some(Window::Shade { area, .. }) => (area.x, area.y),
+            None => (0, 0),
+        };
+        let sprite = self.load_image_string(name);
+        self.window = sprite.map(|mut sprite| {
+            (sprite.x, sprite.y) = place.unwrap_or(old);
+            Window::Image(sprite)
+        });
+    }
+
+    fn set_ligature(&mut self, a: Args<'_>) {
+        let sequence = a.bytes(0);
+        let ch = match (a.find_int(1), a.bytes(1)) {
+            (Some(code), _) => char::from_u32(code as u32),
+            (None, text) => self.characters(text).first().copied(),
+        };
+        let is_removal = a.is_word(1, b"remove");
+        let ligatures = &mut self.text.rules_mut().ligatures;
+        match ch {
+            _ if a.len() < 2 => {
+                ligatures.add_set(&String::from_utf8_lossy(sequence));
+            }
+            _ if is_removal => ligatures.remove(sequence),
+            Some(ch) => ligatures.add(sequence, ch),
+            None => {}
+        }
+    }
+
+    /// The characters of a string argument. One mark for half-width text at the start does not
+    /// count.
+    fn characters(&self, text: &[u8]) -> Vec<char> {
+        let text = text.strip_prefix(b"^").unwrap_or(text);
+        self.decode(text).chars().collect()
+    }
+
+    fn load_text_sprite(&mut self, a: Args<'_>, visible: bool) {
+        let style = Style {
+            x: 0,
+            y: 0,
+            extent: Extent::Cells(a.int(4), a.int(5)),
+            size: [a.int(6), a.int(7)],
+            space: [a.int(8), a.int(9)],
+            color: 0xffffff,
+            bold: a.int(10) != 0,
+            shadow: (a.int(11) != 0).then_some(self.text_settings.shade_distance),
+        };
+        let mut colors: Vec<_> = (12..a.len()).filter_map(|i| a.color(i)).map(hex).collect();
+        if colors.is_empty() {
+            colors.push(0xffffff);
+        }
+        let image = self.text.draw_sprite(a.bytes(1), &style, &colors, false);
+        let mut sprite = Sprite::from_premultiplied(image, still(colors.len()), self.now);
+        (sprite.x, sprite.y, sprite.visible) = (a.int(2), a.int(3), visible);
+        self.scene.sprites.insert(a.int(0) as u32, sprite);
+    }
+
+    fn load_cursor(&mut self, name: &[u8], x: i32, y: i32, absolute: bool) -> Option<Cursor> {
+        let sprite = self.load_image_string(name)?;
+        Some(Cursor {
+            sprite,
             x,
             y,
-            columns.saturating_mul(width) / 2,
-            (self.row - row) * height,
-        );
-        self.column = column;
-        area
+            absolute,
+        })
     }
+
+    /// The picture of the present wait for a click, at its place.
+    pub(crate) fn click_cursor(&mut self) -> Option<Sprite> {
+        let number = self.cursor_number()?;
+        if self.text_settings.cursors[number].is_none() {
+            let name: &[u8] = match number {
+                0 => b":l/3,160,2;cursor0.bmp",
+                _ => b":l/3,160,2;cursor1.bmp",
+            };
+            let cursor = self.load_cursor(name, 0, 0, false);
+            self.text_settings.cursors[number] = Some(cursor);
+        }
+        let end = self.text.cursor();
+        let cursor = self.text_settings.cursors[number].as_ref()?.as_ref()?;
+        let start = if cursor.absolute { (0, 0) } else { end };
+        let mut sprite = cursor.sprite.clone();
+        sprite.x = start.0.saturating_add(cursor.x);
+        sprite.y = start.1.saturating_add(cursor.y);
+        self.text_settings.cursor_area = Some(area_of(&sprite));
+        Some(sprite)
+    }
+
+    /// Which of the two cursors is on the screen.
+    fn cursor_number(&self) -> Option<usize> {
+        match self.wait {
+            Wait::TextClick { new_page, .. } => Some(usize::from(new_page)),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn advance_cursor(&mut self) {
+        let now = self.now;
+        let Some(number) = self.cursor_number() else {
+            return;
+        };
+        if let Some(Some(cursor)) = &mut self.text_settings.cursors[number]
+            && cursor.sprite.advance(now)
+            && let Some(area) = self.text_settings.cursor_area
+        {
+            self.redraw(area);
+        }
+    }
+
+    pub(crate) fn text_sprite(&self) -> Sprite {
+        Sprite::from_premultiplied(self.text.surface().clone(), still(1), self.now)
+    }
+
+    /// Marks the characters between the end of the text before and now as changed.
+    fn mark_text(&mut self, before: (i32, i32)) {
+        let after = self.text.cursor();
+        let style = self.text.style();
+        // Room for ruby above, a shadow and slanted or wide letters.
+        let margin = style.size[0].max(style.size[1]).saturating_mul(2);
+        let left = before.0.min(after.0).saturating_sub(margin);
+        let top = before.1.min(after.1).saturating_sub(margin);
+        let right = before.0.max(after.0).saturating_add(margin);
+        let bottom = before.1.max(after.1).saturating_add(margin);
+        self.mark(Rect::new(
+            left,
+            top,
+            right.saturating_sub(left),
+            bottom.saturating_sub(top),
+        ));
+    }
+
+    fn mark(&mut self, area: Rect) {
+        let stale = &mut self.text_settings.stale;
+        *stale = Some(stale.map_or(area, |stale| {
+            let (left, top) = (stale.x.min(area.x), stale.y.min(area.y));
+            let end = |start: i32, size| start.saturating_add(size);
+            let right = end(stale.x, stale.w).max(end(area.x, area.w));
+            let bottom = end(stale.y, stale.h).max(end(area.y, area.h));
+            Rect::new(
+                left,
+                top,
+                right.saturating_sub(left),
+                bottom.saturating_sub(top),
+            )
+        }));
+    }
+
+    /// Brings new text to the screen.
+    pub(crate) fn show_new_text(&mut self) {
+        if let Some(area) = self.text_settings.stale.take() {
+            self.redraw(area);
+            // The first redraw finds out where the cursor is.
+            if let Some(cursor) = self
+                .text_settings
+                .cursor_area
+                .filter(|_| self.cursor_number().is_some())
+            {
+                self.redraw(cursor);
+            }
+        }
+    }
+
+    pub(crate) fn feed_text(&mut self, text: Vec<u8>, mode: nscript_script::TextMode) {
+        self.text.feed(text, mode);
+        self.in_text = true;
+        self.text_settings.next_character = self.now.max(self.text_settings.next_character);
+    }
+
+    /// Shows the rest of the text up to the next wait at once.
+    pub(crate) fn rush_text(&mut self) {
+        self.text_settings.rushed = true;
+        self.wait = Wait::Nothing;
+    }
+
+    /// Goes on with the text until something has to wait.
+    pub(crate) fn advance_text(&mut self) -> Result<()> {
+        let before = self.text.cursor();
+        let step = self.text.step();
+        let kind = match step {
+            Step::Drawn { wait } => {
+                self.mark_text(before);
+                if !self.is_skipping() && !self.text_settings.rushed {
+                    self.wait_for_character(wait);
+                }
+                return Ok(());
+            }
+            Step::Done => {
+                self.in_text = false;
+                return Ok(());
+            }
+            Step::Wait { ms, click_ends } => {
+                if !self.is_skipping() {
+                    self.pause(Some(ms.min(i32::MAX as u32) as i32), click_ends);
+                }
+                return Ok(());
+            }
+            Step::Click { at_end: false } => TextWait::Click,
+            Step::Click { at_end: true } => TextWait::ClickAtLineEnd,
+            Step::NewPage => TextWait::NewPage,
+        };
+        self.text_settings.rushed = false;
+        if let Some(label) = self.text_routine.clone() {
+            self.text_wait = kind;
+            self.in_text = false;
+            let depth = self.vm.depth();
+            self.vm.gosub(&label)?;
+            let line = self.text.pause_line();
+            self.text_calls.push(TextCall { depth, line });
+            return Ok(());
+        }
+        let new_page = kind == TextWait::NewPage;
+        if self.is_skipping() {
+            self.end_text_click(new_page);
+        } else {
+            let autoclick = self.text_settings.autoclick;
+            let until = autoclick.map(|t| self.now + t as u64);
+            self.wait = Wait::TextClick { new_page, until };
+            self.mark_text(before);
+        }
+        Ok(())
+    }
+
+    fn wait_for_character(&mut self, wait: Option<u32>) {
+        let settings = &mut self.text_settings;
+        let wait = match wait {
+            Some(wait) => wait,
+            None => {
+                let speed = i64::from(settings.speeds[settings.speed].max(0));
+                (speed * 100 / i64::from(settings.speed_percent)) as u32
+            }
+        };
+        // Pictures are shown less often than characters may come, so count from when this one
+        // was due, unless the text fell far behind.
+        let due = settings.next_character.max(self.now.saturating_sub(100));
+        settings.next_character = due + u64::from(wait);
+        if settings.next_character > self.now {
+            let until = settings.next_character;
+            self.wait = Wait::Character { until };
+        }
+    }
+
+    /// Goes on with text after its `textgosub` routine has returned.
+    pub(crate) fn end_text_call(&mut self, call: TextCall) {
+        self.text.resume_line(call.line);
+        self.in_text = true;
+        self.text_wait = TextWait::None;
+    }
+
+    pub(crate) fn end_text_click(&mut self, new_page: bool) {
+        self.text_settings.next_character = self.now;
+        if new_page {
+            self.new_page();
+        } else if let Some(area) = self.text_settings.cursor_area.take() {
+            self.mark(area);
+        }
+    }
+
+    /// Clears the text and redraws the window.
+    pub(crate) fn new_page(&mut self) {
+        self.text.clear();
+        self.redraw_all();
+    }
+
+    /// Forgets text that is only partly shown, for a jump out of it.
+    pub(crate) fn reset_text(&mut self) {
+        self.in_text = false;
+        self.text_calls.clear();
+        self.text_wait = TextWait::None;
+        self.text_settings.rushed = false;
+        self.text.pause_line();
+        self.text.clear();
+    }
+
+    /// An image of a choice with a cell for each state, and its place. Without `place` it goes
+    /// to the present position of the text, which moves below it.
+    pub(crate) fn draw_choice(&mut self, text: &[u8], place: Option<(i32, i32)>) -> (Rect, Sprite) {
+        let colors = self.text_settings.choice_colors;
+        let (area, image) = match place {
+            None => {
+                let choice = self.text.add_choice(text, &colors);
+                (choice.area, choice.image)
+            }
+            Some((x, y)) => {
+                let style = self.text.style().clone();
+                let image = self.text.draw_sprite(text, &style, &colors, true);
+                let (width, height) = (image.width() as i32 / 2, image.height() as i32);
+                (Rect::new(x, y, width, height), image)
+            }
+        };
+        let mut sprite = Sprite::from_premultiplied(image, still(2), self.now);
+        (sprite.x, sprite.y) = (area.x, area.y);
+        (area, sprite)
+    }
+
+    pub(crate) fn load_image_string(&mut self, name: &[u8]) -> Option<Sprite> {
+        images::load_sprite(
+            name,
+            &self.transparency,
+            &mut self.vm,
+            self.assets.as_mut(),
+            &mut self.text,
+            self.now,
+        )
+    }
+}
+
+/// Cells that change only by command.
+fn still(cells: usize) -> Animation {
+    Animation {
+        durations: vec![0; cells],
+        loop_mode: nscript_render::LoopMode::Manual,
+    }
+}
+
+pub(crate) fn hex([r, g, b]: [u8; 3]) -> u32 {
+    u32::from_be_bytes([0, r, g, b])
+}
+
+/// `h_fontstyle`: the style number after these letters.
+fn font_style(text: &[u8], mut style: u8) -> u8 {
+    const ITALIC: u8 = 1;
+    const BOLD: u8 = 2;
+    const SANS: u8 = 4;
+    let text = text.strip_prefix(b"^").unwrap_or(text);
+    let mut letters = text.iter();
+    style = if text.is_empty() { style } else { 0 };
+    while let Some(letter) = letters.next() {
+        match letter {
+            b'c' => {
+                if let Some(digit @ b'0'..=b'7') = letters.next() {
+                    style = digit - b'0';
+                }
+            }
+            b'd' => style = 0,
+            b'r' => style &= !ITALIC,
+            b'i' => style ^= ITALIC,
+            b't' => style &= !BOLD,
+            b'b' => style ^= BOLD,
+            b'f' => style &= !SANS,
+            b's' => style ^= SANS,
+            _ => {}
+        }
+    }
+    style
 }
 
 #[cfg(test)]
@@ -186,41 +646,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn waits() {
-        let mut text = TextBox::default();
-        text.feed("あ@い!w20う_@!d5#ff0000え@ ".into(), TextMode::Plain);
-        let steps: Vec<_> = (0..5).map(|_| text.step(Encoding::Utf8)).collect();
-        assert_eq!(
-            steps,
-            [
-                Step::Click { at_end: false },
-                Step::Wait {
-                    duration: 20,
-                    click_ends: false
-                },
-                Step::Wait {
-                    duration: 5,
-                    click_ends: true
-                },
-                Step::Click { at_end: true },
-                Step::Done,
-            ]
-        );
-        assert_eq!((text.column, text.row), (8, 0));
-        text.feed(b"!w\\".to_vec(), TextMode::HalfWidth);
-        assert_eq!(text.step(Encoding::Utf8), Step::NewPage);
-    }
-
-    #[test]
-    fn choices_go_down_the_page() {
-        let mut text = TextBox {
-            column: 4,
-            ..TextBox::default()
-        };
-        let areas = [b"abcd", b"efgh"].map(|t| text.place_choice(t));
-        assert_eq!(
-            areas,
-            [Rect::new(60, 16, 52, 28), Rect::new(60, 44, 52, 28)]
-        );
+    fn font_styles() {
+        assert_eq!(font_style(b"^ib", 4), 3);
+        assert_eq!(font_style(b"c6t", 0), 4);
+        assert_eq!(font_style(b"sd", 1), 0);
     }
 }

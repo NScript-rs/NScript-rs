@@ -4,8 +4,8 @@ A new engine, written in Rust, for running NScripter and ONScripter games. The a
 support the features of the original NScripter and of the relevant ONScripter branches,
 with each variant handled as a profile over one shared core.
 
-**Status:** early. Pictures, choices, waits and sound work in several real games. Text on
-screen, saves and menus do not yet.
+**Status:** early. Pictures, text, choices, waits and sound work in several real games. Saving
+in a running game and menus do not yet.
 
 ## Layout
 
@@ -14,10 +14,11 @@ screen, saves and menus do not yet.
 | `crates/formats` | Script files, archives and compression. No game logic. |
 | `crates/script` | Startup settings, labels, tokens, arguments and the command table. |
 | `crates/vm` | Interpreter: variables, control flow and calculation. Everything else goes to the host as events. |
-| `crates/engine` | Runs a game without a window: images, effects, waits, buttons and choices. |
+| `crates/engine` | Runs a game without a window: images, text, effects, waits, buttons and choices. |
 | `crates/render` | Software compositor: sprites, layers, blending and transitions. |
 | `crates/text` | Fonts, line breaking, ruby and the waits inside text. |
 | `crates/audio` | Sound decoding and mixing. |
+| `crates/saves` | Reads and writes the save files of the original engines. |
 | `crates/player` | The `nscript` program: a window and an audio device around the engine. |
 
 Every directory under `crates/` joins the workspace automatically.
@@ -30,6 +31,9 @@ cargo run --release -p nscript-player -- <game folder>
 
 Click, Enter or Space goes on, holding Ctrl skips, and F11 changes to full screen. On Linux,
 building needs the ALSA headers (`libasound2-dev` on Debian and Ubuntu).
+
+Games without a `default.ttf` in their folder use a Japanese or Chinese font of the computer.
+`--font <file>` chooses another one.
 
 ## Working on it
 

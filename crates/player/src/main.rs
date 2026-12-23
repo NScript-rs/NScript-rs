@@ -2,6 +2,7 @@
 
 //! Plays a game in a window.
 
+mod font;
 mod sound;
 mod view;
 
@@ -18,6 +19,7 @@ use std::{
 
 use nscript_audio::SoundBank;
 use nscript_engine::{Engine, Input, Key, Request, Waiting};
+use nscript_text::Font;
 use winit::{
     application::ApplicationHandler,
     dpi::LogicalSize,
@@ -34,6 +36,7 @@ Usage: nscript [options] [game directory]
 
   --fullscreen         start in full screen (F11 or Alt+Enter changes it)
   --mute               open no audio device
+  --font <file>        font for games that have no default.ttf
   --soundfont <file>   instruments for MIDI music, in SF2 format";
 
 /// The shortest time between two pictures.
@@ -45,6 +48,7 @@ struct Options {
     directory: PathBuf,
     fullscreen: bool,
     mute: bool,
+    font: Option<PathBuf>,
     soundfont: Option<PathBuf>,
 }
 
@@ -55,6 +59,7 @@ impl Options {
             directory: ".".into(),
             fullscreen: false,
             mute: false,
+            font: None,
             soundfont: None,
         };
         let mut has_directory = false;
@@ -62,6 +67,7 @@ impl Options {
             match arg.as_str() {
                 "--fullscreen" => options.fullscreen = true,
                 "--mute" => options.mute = true,
+                "--font" => options.font = Some(args.next()?.into()),
                 "--soundfont" => options.soundfont = Some(args.next()?.into()),
                 _ if arg.starts_with('-') || has_directory => return None,
                 _ => {
@@ -307,7 +313,15 @@ fn run(options: Options) -> Result<(), Box<dyn Error>> {
     let seed = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(1, |t| t.as_nanos() as u64);
-    let engine = Engine::open(&options.directory, seed).map_err(|e| {
+    let font = match &options.font {
+        Some(path) => {
+            let font = Font::new(fs::read(path)?);
+            Some(font.ok_or_else(|| format!("{} is not a font", path.display()))?)
+        }
+        None => None,
+    };
+    let find_font = |encoding| font.or_else(|| font::find(encoding));
+    let engine = Engine::open(&options.directory, seed, find_font).map_err(|e| {
         format!(
             "cannot open the game in {}: {e}",
             options.directory.display()

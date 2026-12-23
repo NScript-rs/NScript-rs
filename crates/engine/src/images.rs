@@ -3,26 +3,41 @@
 //! Loading the images that commands name.
 
 use nscript_render::{
-    DecodedImage, Sprite, Surface, Transparency, decode_image, parse_tag, resize, rgb,
+    Animation, DecodedImage, LoopMode, Sprite, Surface, TextTag, Transparency, decode_image,
+    parse_tag, resize, rgb,
 };
 use nscript_script::Encoding;
+use nscript_text::TextWindow;
 use nscript_vm::Vm;
 
 use crate::Assets;
 
 /// Loads an image string such as `":a/3,200,0;x.png"`. `None` if the file is missing or
-/// damaged. Images made of text are not supported yet.
+/// damaged. `text` draws the ones that are made of text.
 pub(crate) fn load_sprite(
     name: &[u8],
     default: &Transparency,
     vm: &mut Vm,
     assets: &mut dyn Assets,
+    text: &mut TextWindow,
     now: u64,
 ) -> Option<Sprite> {
     let mut read_int = |bytes: &[u8]| vm.evaluate_int(bytes).unwrap_or((0, bytes.len()));
     let tag = parse_tag(name, default.clone(), &mut read_int);
-    if tag.text.is_some() {
-        return None;
+    if let Some(TextTag { font, mut colors }) = tag.text {
+        let mut style = text.style().clone();
+        if let Some([width, height, space]) = font {
+            (style.size, style.space) = ([width, height], [space, 0]);
+        }
+        if colors.is_empty() {
+            colors.push(0xffffff);
+        }
+        let image = text.draw_sprite(&tag.name, &style, &colors, true);
+        let animation = Animation {
+            durations: vec![0; colors.len()],
+            loop_mode: LoopMode::Manual,
+        };
+        return Some(Sprite::from_premultiplied(image, animation, now));
     }
     if tag.name.starts_with(b">") {
         return Sprite::rectangle(&tag.name, tag.animation, now);

@@ -2,25 +2,34 @@
 
 //! Plays a game by itself, without a window, and saves pictures of it.
 //!
-//! `cargo run -p nscript-engine --example autoplay -- <game directory> <output directory> [choices]`
+//! `cargo run -p nscript-engine --example autoplay -- <game directory> <output directory> <font file> [choices]`
 //!
 //! `choices` is a list of numbers with commas between them. Each choice or set of buttons takes
 //! the next one, counted from 1, and the first when the list is used up. A picture is saved
 //! when the screen has changed at a choice, or has changed much at another wait. It stops
 //! after 20,000 waits.
 
-use std::{env, error::Error, fs::File, io::BufWriter, path::Path};
+use std::{
+    env,
+    error::Error,
+    fs::{self, File},
+    io::BufWriter,
+    path::Path,
+};
 
 use image::{ExtendedColorType, ImageEncoder, codecs::png::PngEncoder};
 use nscript_engine::{Engine, Input, Waiting};
 use nscript_render::Surface;
+use nscript_text::Font;
 
 const MAX_WAITS: usize = 20_000;
 
 fn main() -> Result<(), Box<dyn Error>> {
     let args: Vec<_> = env::args().skip(1).collect();
-    let [root, out, rest @ ..] = args.as_slice() else {
-        return Err("usage: autoplay <game directory> <output directory> [choices]".into());
+    let [root, out, font, rest @ ..] = args.as_slice() else {
+        return Err(
+            "usage: autoplay <game directory> <output directory> <font file> [choices]".into(),
+        );
     };
     let choices = rest
         .first()
@@ -30,7 +39,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let choices: Vec<usize> = choices.map(str::parse).collect::<Result<_, _>>()?;
     let mut choices = choices.into_iter();
 
-    let mut engine = Engine::open(root.as_ref(), 1)?;
+    let mut engine = Engine::open(root.as_ref(), 1, |_| Font::new(fs::read(font).ok()?))?;
 
     let mut now = 0;
     let mut pictures = 0;

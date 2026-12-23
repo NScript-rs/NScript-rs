@@ -6,14 +6,20 @@ use std::{error::Error, path::Path};
 
 use nscript_formats::{GameDir, GameFiles, ScriptOptions, archive::ArchiveSetOptions};
 use nscript_script::{Dialect, Encoding};
+use nscript_text::Font;
 use nscript_vm::Vm;
 
-use crate::Engine;
+use crate::{Assets, Engine};
 
 impl Engine {
     /// Loads the game in a directory. The engine and the encoding of its script are found from
-    /// the script. `seed` starts the random numbers.
-    pub fn open(directory: &Path, seed: u64) -> Result<Self, Box<dyn Error>> {
+    /// the script. `seed` starts the random numbers. `font` gives the font for a game that has
+    /// no `default.ttf`.
+    pub fn open(
+        directory: &Path,
+        seed: u64,
+        font: impl FnOnce(Encoding) -> Option<Font>,
+    ) -> Result<Self, Box<dyn Error>> {
         let options = ScriptOptions {
             prefer_utf8: true,
             ..Default::default()
@@ -32,11 +38,13 @@ impl Engine {
             Dialect::detect(&script.bytes, encoding)
         };
         let vm = Vm::new(script.bytes, dialect, seed)?;
-        let files = GameFiles::open(
+        let mut files = GameFiles::open(
             GameDir::new(directory, codec(encoding)),
             &ArchiveSetOptions::default(),
         )?;
-        Ok(Self::new(vm, Box::new(files)))
+        let own = Assets::read(&mut files, b"default.ttf").and_then(Font::new);
+        let font = own.or_else(|| font(encoding)).ok_or("no font found")?;
+        Ok(Self::new(vm, Box::new(files), font))
     }
 
     /// Text of the game, such as a window title, as a string.

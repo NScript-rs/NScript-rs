@@ -16,7 +16,8 @@ pub struct Kidoku {
 }
 
 impl Kidoku {
-    /// An empty log. The engines keep `script_len / 8` bytes.
+    /// An empty log. ONScripter keeps `script_len / 8` bytes. NScripter
+    /// 3.07 keeps about a thousand more.
     pub fn new(script_len: usize) -> Self {
         Self {
             bits: vec![0; script_len / 8],

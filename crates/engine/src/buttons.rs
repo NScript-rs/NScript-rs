@@ -15,7 +15,7 @@ pub(crate) enum Look {
     /// `btn`: this image appears under the pointer.
     Image(Sprite),
     /// A choice, which has its own image all the time and a second cell under the pointer.
-    Choice,
+    Choice(Sprite),
 }
 
 #[derive(Clone, Debug)]
@@ -170,7 +170,10 @@ mod tests {
             buttons.add(Button {
                 number,
                 area,
-                look: Look::Choice,
+                look: Look::Sprite {
+                    sprite: 0,
+                    on_enter: None,
+                },
             });
         }
         let hit = |x| buttons.at(x, 5).map(|i| buttons.list[i].number);

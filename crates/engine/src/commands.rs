@@ -2,9 +2,7 @@
 
 //! What each command does.
 
-use nscript_render::{
-    Affine, BlendMode, Negative, Quake, Rect, Sprite, Surface, Transparency, Window,
-};
+use nscript_render::{Affine, BlendMode, Negative, Quake, Rect, Sprite, Surface, Transparency};
 use nscript_script::{ArgValue, VarRef};
 use nscript_vm::Result;
 
@@ -15,7 +13,6 @@ use crate::{
     effect::{Effect, Running},
     engine::{ChoiceKind, Choices, TextWait, Wait, area_of},
     images,
-    text::Style,
 };
 
 /// The NScripter version that `getversion` gives, as in ONScripter.
@@ -196,42 +193,6 @@ impl Engine {
                 self.store(a.target(0), sprite.is_some_and(|s| s.visible).into())?;
             }
 
-            "setwindow" | "setwindow3" => self.set_window(a),
-            "setwindow2" => {
-                match a.color(0) {
-                    Some(color) => {
-                        let area = match &self.window {
-                            Some(Window::Shade { area, .. }) => *area,
-                            Some(Window::Image(sprite)) => area_of(sprite),
-                            None => self.screen.rect(),
-                        };
-                        self.window = Some(Window::Shade { area, color });
-                    }
-                    None => self.set_window_image(a.bytes(0), None),
-                }
-                self.redraw_all();
-            }
-            "erasetextwindow" => self.hides_window = a.int(0) != 0,
-            "texton" if !self.text_shown => self.show_window(true),
-            "textoff" if self.text_shown => self.show_window(false),
-            "texton" | "textoff" => {}
-            "textclear" => self.new_page(),
-            "br" => self.text.new_line(),
-            "locate" => {
-                self.text.column = a.int(0).clamp(0, 10_000) * 2;
-                self.text.row = a.int(1).clamp(0, 10_000);
-            }
-            "getcursorpos" => {
-                let (x, y) = self.text.cursor();
-                self.store(a.target(0), x)?;
-                self.store(a.target(1), y)?;
-            }
-            "texec" => match self.text_wait {
-                TextWait::NewPage => self.new_page(),
-                TextWait::ClickAtLineEnd => self.text.end_line(),
-                TextWait::Click | TextWait::None => {}
-            },
-
             "delay" if !self.is_skipping() => self.pause(Some(a.int(0)), true),
             "delay" => {}
             "wait" => self.pause(Some(a.int(0)), false),
@@ -309,15 +270,14 @@ impl Engine {
                 }
             }
             "cselbtn" => {
-                if let Some((text, _)) = self.choice(a.int(0)).cloned() {
-                    let mut place = self.text.clone();
-                    (place.style.x, place.style.y) = (a.int(2), a.int(3));
-                    place.clear();
-                    let area = place.place_choice(&text);
+                let choice = self.choice(a.int(0)).cloned();
+                if let Some((text, _)) = choice.filter(|(text, _)| !text.is_empty()) {
+                    let place = Some((a.int(2), a.int(3)));
+                    let (area, image) = self.draw_choice(&text, place);
                     self.buttons.add(Button {
                         number: a.int(1),
                         area,
-                        look: Look::Choice,
+                        look: Look::Choice(image),
                     });
                 }
             }
@@ -339,6 +299,7 @@ impl Engine {
             "skipoff" => self.skipping = false,
             "systemcall" => self.requests.push(Request::Menu(a.bytes(0).to_vec())),
 
+            _ if self.text_command(name, a)? => {}
             _ if is_sound(name) => {
                 let args = args.to_vec();
                 self.requests.push(Request::Sound {
@@ -353,7 +314,7 @@ impl Engine {
         Ok(())
     }
 
-    fn store(&mut self, target: Option<&VarRef>, value: i32) -> Result<()> {
+    pub(crate) fn store(&mut self, target: Option<&VarRef>, value: i32) -> Result<()> {
         match target {
             Some(target) => self.vm.memory_mut().set_number(target, 0, value),
             None => Ok(()),
@@ -400,16 +361,6 @@ impl Engine {
             sprite
         });
         self.update_portraits();
-    }
-
-    fn load_image_string(&mut self, name: &[u8]) -> Option<Sprite> {
-        images::load_sprite(
-            name,
-            &self.transparency,
-            &mut self.vm,
-            self.assets.as_mut(),
-            self.now,
-        )
     }
 
     fn load_sprite(&mut self, a: Args<'_>, visible: bool) {
@@ -494,46 +445,6 @@ impl Engine {
         if a.len() > last {
             sprite.opacity = change(sprite.opacity.into(), last).clamp(0, 255) as u8;
         }
-    }
-
-    fn set_window(&mut self, a: Args<'_>) {
-        let size = |i: usize| a.int(i).clamp(1, 1000);
-        self.text.style = Style {
-            x: a.int(0),
-            y: a.int(1),
-            columns: size(2),
-            pitch: [
-                size(4) + a.int(6).clamp(-999, 1000),
-                size(5) + a.int(7).clamp(-999, 1000),
-            ],
-        };
-        let (x, y) = (a.int(12), a.int(13));
-        match a.color(11) {
-            Some(color) => {
-                let width = a.int(14).saturating_sub(x).saturating_add(1);
-                let height = a.int(15).saturating_sub(y).saturating_add(1);
-                let area = Rect::new(x, y, width, height);
-                self.window = Some(Window::Shade { area, color });
-            }
-            None => self.set_window_image(a.bytes(11), Some((x, y))),
-        }
-        self.text_shown = false;
-        self.text.clear();
-        self.redraw_all();
-    }
-
-    /// Without a place the new image takes that of the old one.
-    fn set_window_image(&mut self, name: &[u8], place: Option<(i32, i32)>) {
-        let old = match &self.window {
-            Some(Window::Image(sprite)) => (sprite.x, sprite.y),
-            Some(Window::Shade { area, .. }) => (area.x, area.y),
-            None => (0, 0),
-        };
-        let sprite = self.load_image_string(name);
-        self.window = sprite.map(|mut sprite| {
-            (sprite.x, sprite.y) = place.unwrap_or(old);
-            Window::Image(sprite)
-        });
     }
 
     fn add_image_button(&mut self, a: Args<'_>) {
@@ -635,19 +546,19 @@ impl Engine {
 
     fn offer_choices(&mut self, kind: ChoiceKind, args: &[ArgValue]) {
         let choices = read_choices(kind, args);
-        let (column, row) = (self.text.column, self.text.row);
+        let start = self.text.place();
         self.buttons.clear();
         for (i, (text, _)) in choices.items.iter().enumerate() {
             if !text.is_empty() {
-                let area = self.text.place_choice(text);
+                let (area, image) = self.draw_choice(text, None);
                 self.buttons.add(Button {
                     number: i as i32 + 1,
                     area,
-                    look: Look::Choice,
+                    look: Look::Choice(image),
                 });
             }
         }
-        (self.text.column, self.text.row) = (column, row);
+        self.text.locate(Some(start.0), Some(start.1));
         self.choices = Some(choices);
         self.skipping = false;
         self.wait = Wait::Choice;

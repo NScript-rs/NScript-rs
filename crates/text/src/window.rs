@@ -45,6 +45,9 @@ pub struct Choice {
     pub image: Surface,
 }
 
+/// The rest of a line that [`TextWindow::pause_line`] took away.
+pub struct PausedLine(Line);
+
 /// The message window: where text goes, what it looks like, and the text shown so far.
 pub struct TextWindow {
     painter: Painter,
@@ -250,6 +253,16 @@ impl TextWindow {
             word_start: true,
             ..Line::default()
         };
+    }
+
+    /// Takes away what is left of the line, so that a subroutine can show text of its own.
+    pub fn pause_line(&mut self) -> PausedLine {
+        PausedLine(std::mem::take(&mut self.line))
+    }
+
+    /// Goes on with a line at the present position.
+    pub fn resume_line(&mut self, line: PausedLine) {
+        self.line = line.0;
     }
 
     /// Draws the next character, or finds the next wait.
