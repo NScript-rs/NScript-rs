@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+use std::{
+    hash::{Hash, Hasher},
+    sync::{Arc, Weak},
+};
+
 use crate::Rect;
 
 /// The largest width or height accepted, to bound memory use on hostile input.
@@ -12,22 +17,51 @@ pub const fn rgb(r: u8, g: u8, b: u8) -> u32 {
 }
 
 /// An image in memory. Pixels are `0xAARRGGBB`, not premultiplied, in rows from the top.
+/// Clones share their pixels until one of them changes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Surface {
     width: u32,
     height: u32,
-    pixels: Vec<u32>,
+    pixels: Arc<Vec<u32>>,
+}
+
+/// Names the pixels of a surface, so that a copy of them can be kept elsewhere.
+///
+/// Surfaces with equal keys have equal pixels. While a key exists, no other pixels get an
+/// equal one, even after the surface has changed or is gone.
+#[derive(Debug, Clone)]
+pub struct SurfaceKey(Weak<Vec<u32>>);
+
+impl SurfaceKey {
+    /// Whether a surface with these pixels still exists.
+    pub fn is_alive(&self) -> bool {
+        self.0.strong_count() > 0
+    }
+}
+
+impl PartialEq for SurfaceKey {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.ptr_eq(&other.0)
+    }
+}
+
+impl Eq for SurfaceKey {}
+
+impl Hash for SurfaceKey {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.0.as_ptr().hash(state);
+    }
 }
 
 impl Surface {
     /// # Panics
-    /// If a side is longer than 16,384 pixels. Check sizes that come from game data first.
+    /// If a side is longer than 32,768 pixels. Check sizes that come from game data first.
     pub fn new(width: u32, height: u32, fill: u32) -> Self {
         assert!(width <= MAX_SIDE && height <= MAX_SIDE, "surface too large");
         Self {
             width,
             height,
-            pixels: vec![fill; width as usize * height as usize],
+            pixels: Arc::new(vec![fill; width as usize * height as usize]),
         }
     }
 
@@ -39,8 +73,12 @@ impl Surface {
         fits.then_some(Self {
             width,
             height,
-            pixels,
+            pixels: Arc::new(pixels),
         })
+    }
+
+    pub fn key(&self) -> SurfaceKey {
+        SurfaceKey(Arc::downgrade(&self.pixels))
     }
 
     pub fn width(&self) -> u32 {
@@ -61,7 +99,7 @@ impl Surface {
     }
 
     pub fn pixels_mut(&mut self) -> &mut [u32] {
-        &mut self.pixels
+        Arc::<Vec<u32>>::make_mut(&mut self.pixels)
     }
 
     /// # Panics
@@ -79,7 +117,7 @@ impl Surface {
 
     pub(crate) fn span_mut(&mut self, x: i32, y: i32, len: i32) -> &mut [u32] {
         let start = self.offset(x, y);
-        &mut self.pixels[start..start + len as usize]
+        &mut self.pixels_mut()[start..start + len as usize]
     }
 
     fn offset(&self, x: i32, y: i32) -> usize {
@@ -145,6 +183,24 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn keys_follow_the_pixels() {
+        let mut a = numbered(2, 2);
+        let b = a.clone();
+        let key = a.key();
+        assert_eq!(key, b.key());
+        a.pixels_mut()[0] = 7;
+        assert_ne!(key, a.key());
+        assert_eq!((b.pixel(0, 0), key == b.key()), (0, true));
+        drop(b);
+        assert!(!key.is_alive());
+
+        // Also when nothing else shares the pixels.
+        let key = a.key();
+        a.pixels_mut()[0] = 8;
+        assert!(key != a.key() && !key.is_alive());
     }
 
     #[test]

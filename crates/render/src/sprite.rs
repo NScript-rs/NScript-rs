@@ -203,45 +203,69 @@ impl Sprite {
         (self.width() * self.cell) as i32
     }
 
-    /// Draws the current cell, changing nothing outside `clip`.
-    pub fn draw(&self, target: &mut Surface, clip: Rect) {
-        let Some(clip) = clip.intersect(target.rect()) else {
-            return;
+    /// Which pixels the current cell changes and from where it takes them. `None` if there
+    /// are none inside `clip`.
+    pub fn pixels(&self, clip: Rect) -> Option<Pixels<'_>> {
+        let blend = match self.affine {
+            None if self.premultiplied => SpriteBlend::Premultiplied,
+            None => SpriteBlend::Mode(BlendMode::Normal),
+            Some(affine) => SpriteBlend::Mode(affine.blend),
         };
-        match self.affine {
-            None => self.draw_plain(target, clip),
-            Some(affine) => self.draw_affine(target, clip, affine),
-        }
+        let place = match self.affine {
+            None => {
+                let place = Rect::new(self.x, self.y, self.width() as i32, self.height() as i32);
+                // If the width is not a multiple of the cell count, cells start at the exact
+                // fraction here but not below. ONScripter does the same.
+                let start = (self.image.width() * self.cell / self.cells()) as i32;
+                let area = place.intersect(clip)?;
+                Place::Straight {
+                    area,
+                    source: [area.x - self.x + start, area.y - self.y],
+                }
+            }
+            Some(affine) => Place::Affine(self.affine_area(clip, affine)?),
+        };
+        Some(Pixels {
+            image: &self.image,
+            blend,
+            opacity: u32::from(self.opacity) + 1,
+            place,
+        })
     }
 
-    fn draw_plain(&self, target: &mut Surface, clip: Rect) {
-        let place = Rect::new(self.x, self.y, self.width() as i32, self.height() as i32);
-        let Some(area) = place.intersect(clip) else {
+    /// Draws the current cell, changing nothing outside `clip`.
+    pub fn draw(&self, target: &mut Surface, clip: Rect) {
+        let Some(pixels) = clip
+            .intersect(target.rect())
+            .and_then(|clip| self.pixels(clip))
+        else {
             return;
         };
-        let opacity = u32::from(self.opacity) + 1;
-        // If the width is not a multiple of the cell count, cells start at the exact
-        // fraction here but not in `draw_affine`. ONScripter does the same.
-        let start = (self.image.width() * self.cell / self.cells()) as i32;
-        for y in area.y..area.y + area.h {
-            let source_x = area.x - self.x + start;
-            let source = self.image.span(source_x, y - self.y, area.w);
-            let pixels = target.span_mut(area.x, y, area.w).iter_mut().zip(source);
-            for (d, &s) in pixels {
-                *d = if self.premultiplied {
-                    blend_premultiplied(*d, s)
-                } else {
-                    BlendMode::Normal.blend(*d, s, opacity)
+        match &pixels.place {
+            Place::Straight { area, source } => {
+                for row in 0..area.h {
+                    let line = self.image.span(source[0], source[1] + row, area.w);
+                    let out = target.span_mut(area.x, area.y + row, area.w);
+                    for (d, &s) in out.iter_mut().zip(line) {
+                        *d = match pixels.blend {
+                            SpriteBlend::Premultiplied => blend_premultiplied(*d, s),
+                            SpriteBlend::Mode(mode) => mode.blend(*d, s, pixels.opacity),
+                        };
+                    }
+                }
+            }
+            Place::Affine(area) => {
+                let SpriteBlend::Mode(mode) = pixels.blend else {
+                    unreachable!("chosen above");
                 };
+                self.draw_affine(target, area, mode, pixels.opacity);
             }
         }
     }
 
-    fn draw_affine(&self, target: &mut Surface, clip: Rect, affine: Affine) {
+    fn affine_area(&self, clip: Rect, affine: Affine) -> Option<AffineArea> {
         let (w, h) = (i64::from(self.width()), i64::from(self.height()));
-        let Some(matrix) = Matrix::new(affine) else {
-            return;
-        };
+        let matrix = Matrix::new(affine)?;
         let corners = matrix.corners(affine, w, h, self.x.into(), self.y.into());
         let (min_y, max_y) = bounds(corners.map(|c| c[1]));
         let (min_x, max_x) = bounds(corners.map(|c| c[0]));
@@ -249,10 +273,8 @@ impl Sprite {
         let max_y = max_y.min(i64::from(clip.y + clip.h) - 1);
         let min_x = min_x.max(clip.x.into());
         let max_x = max_x.min(i64::from(clip.x + clip.w) - 1);
-        let opacity = u32::from(self.opacity) + 1;
-        let inverse = matrix.inverse;
 
-        for y in min_y..=max_y {
+        let row = |y: i64| {
             // Narrow the row to what lies between the edges of the rotated rectangle.
             let (mut left, mut right) = (min_x, max_x);
             for i in 0..4 {
@@ -269,24 +291,87 @@ impl Sprite {
                 }
             }
             if left > right {
+                [0, 0]
+            } else {
+                [left as i32, right as i32 + 1]
+            }
+        };
+        let rows: Vec<_> = (min_y..=max_y).map(row).collect();
+        (!rows.is_empty()).then_some(AffineArea {
+            top: min_y as i32,
+            rows,
+            inverse: matrix.inverse,
+            center: [self.x, self.y],
+            cell: [self.width(), self.height()],
+            cell_start: self.cell_start() as u32,
+        })
+    }
+
+    fn draw_affine(&self, target: &mut Surface, area: &AffineArea, mode: BlendMode, opacity: u32) {
+        let inverse = area.inverse;
+        let [w, h] = area.cell.map(i64::from);
+        for (y, &[left, right]) in (area.top..).zip(&area.rows) {
+            if left == right {
                 continue;
             }
-
-            let dy = y - i64::from(self.y);
+            let dy = i64::from(y) - i64::from(self.y);
             let row_x = ((inverse[0][1] * dy) >> 9) + w;
             let row_y = ((inverse[1][1] * dy) >> 9) + h;
-            let pixels = target.span_mut(left as i32, y as i32, (right - left + 1) as i32);
-            for (d, x) in pixels.iter_mut().zip(left - i64::from(self.x)..) {
+            let pixels = target.span_mut(left, y, right - left);
+            for (d, x) in pixels.iter_mut().zip(i64::from(left) - i64::from(self.x)..) {
                 let source_x = (((inverse[0][0] * x) >> 9) + row_x) >> 1;
                 let source_y = (((inverse[1][0] * x) >> 9) + row_y) >> 1;
                 if (0..w).contains(&source_x) && (0..h).contains(&source_y) {
-                    let source_x = source_x as u32 + self.cell_start() as u32;
-                    let s = self.image.pixel(source_x, source_y as u32);
-                    *d = affine.blend.blend(*d, s, opacity);
+                    let s = self
+                        .image
+                        .pixel(source_x as u32 + area.cell_start, source_y as u32);
+                    *d = mode.blend(*d, s, opacity);
                 }
             }
         }
     }
+}
+
+/// The pixels that a sprite changes, for drawing it on something other than a [`Surface`].
+#[derive(Debug, Clone)]
+pub struct Pixels<'a> {
+    pub image: &'a Surface,
+    pub blend: SpriteBlend,
+    /// From 1 to 256.
+    pub opacity: u32,
+    pub place: Place,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SpriteBlend {
+    Mode(BlendMode),
+    /// The colours are already multiplied by alpha, and opacity does not count.
+    Premultiplied,
+}
+
+#[derive(Debug, Clone)]
+pub enum Place {
+    /// `area` of the screen shows the image from `source` on.
+    Straight {
+        area: Rect,
+        source: [i32; 2],
+    },
+    Affine(AffineArea),
+}
+
+/// A scaled or rotated cell. For a pixel at `d` from `center`, the place in the cell is
+/// `((inverse * d >> 9) + cell) >> 1`, with each product shifted before the sum. Pixels
+/// that fall outside the cell do not change.
+#[derive(Debug, Clone)]
+pub struct AffineArea {
+    pub top: i32,
+    /// For each row from `top` on, the first column and the one after the last.
+    pub rows: Vec<[i32; 2]>,
+    pub inverse: [[i64; 2]; 2],
+    pub center: [i32; 2],
+    pub cell: [u32; 2],
+    /// The column of the image where the cell starts.
+    pub cell_start: u32,
 }
 
 fn bounds(values: [i64; 4]) -> (i64, i64) {

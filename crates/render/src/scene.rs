@@ -2,7 +2,7 @@
 // Ported from ONScripter (ONScripter_image.cpp), Copyright (c) 2001-2023 Ogapee. All rights
 // reserved.
 
-use crate::{Rect, Sprite, Surface, rgb};
+use crate::{Canvas, Filter, Rect, Sprite, Surface, rgb};
 use std::collections::BTreeMap;
 
 /// When the `nega` command inverts colours, relative to `monocro`.
@@ -79,11 +79,11 @@ impl Scene {
     }
 
     /// Redraws `clip`. The target must be as large as the background.
-    pub fn draw(&self, target: &mut Surface, clip: Rect) {
+    pub fn draw<C: Canvas>(&self, target: &mut C, clip: Rect) {
         let Some(clip) = clip.intersect(target.rect()) else {
             return;
         };
-        target.copy_from(&self.background, clip, clip.x, clip.y, clip);
+        target.put(&self.background, clip, clip.x, clip.y, clip);
 
         let depth = self.portrait_depth;
         let behind = self.sprites.range(depth.saturating_add(1)..);
@@ -92,7 +92,7 @@ impl Scene {
             draw_all(behind.rev(), target, clip);
             // `allsphide` hides the portraits too.
             for portrait in self.portraits.iter().filter(|p| p.visible) {
-                portrait.draw(target, clip);
+                target.draw_sprite(portrait, clip);
             }
         }
         if self.window_behind_sprites {
@@ -113,47 +113,71 @@ impl Scene {
             self.draw_window(target, clip);
         }
         for overlay in self.overlays.iter().filter(|o| o.visible) {
-            overlay.draw(target, clip);
+            target.draw_sprite(overlay, clip);
         }
     }
 
-    fn draw_extended(&self, target: &mut Surface, clip: Rect) {
+    fn draw_extended<C: Canvas>(&self, target: &mut C, clip: Rect) {
         if !self.hide_extended_sprites {
             draw_all(self.extended_sprites.iter().rev(), target, clip);
         }
     }
 
-    fn draw_filters(&self, target: &mut Surface, clip: Rect) {
+    fn draw_filters<C: Canvas>(&self, target: &mut C, clip: Rect) {
         if self.negative == Some(Negative::BeforeMonochrome) {
-            invert(target, clip);
+            target.filter(clip, Filter::Invert);
         }
         if let Some(tint) = self.monochrome {
-            monochrome(target, clip, tint);
+            target.filter(clip, Filter::Monochrome(tint));
         }
         if self.negative == Some(Negative::AfterMonochrome) {
-            invert(target, clip);
+            target.filter(clip, Filter::Invert);
         }
     }
 
-    fn draw_window(&self, target: &mut Surface, clip: Rect) {
+    fn draw_window<C: Canvas>(&self, target: &mut C, clip: Rect) {
         match &self.window {
-            Some(Window::Shade { area, color }) => shade(target, *area, clip, *color),
-            Some(Window::Image(image)) => image.draw(target, clip),
+            Some(Window::Shade { area, color }) => {
+                if let Some(area) = area.intersect(clip) {
+                    target.filter(area, Filter::Shade(*color));
+                }
+            }
+            Some(Window::Image(image)) => target.draw_sprite(image, clip),
             None => {}
         }
         if let Some(text) = &self.text {
-            text.draw(target, clip);
+            target.draw_sprite(text, clip);
         }
     }
 }
 
-fn draw_all<'a>(
+fn draw_all<'a, C: Canvas>(
     sprites: impl Iterator<Item = (&'a u32, &'a Sprite)>,
-    target: &mut Surface,
+    target: &mut C,
     clip: Rect,
 ) {
     for (_, sprite) in sprites.filter(|(_, s)| s.visible) {
-        sprite.draw(target, clip);
+        target.draw_sprite(sprite, clip);
+    }
+}
+
+pub(crate) fn filter(target: &mut Surface, area: Rect, filter: Filter) {
+    let Some(area) = area.intersect(target.rect()) else {
+        return;
+    };
+    match filter {
+        Filter::Invert => map_pixels(target, area, |p| p ^ 0x00ff_ffff),
+        Filter::Monochrome(tint) => map_pixels(target, area, |p| {
+            let [_, r, g, b] = p.to_be_bytes().map(u32::from);
+            let grey = (r * 77 + g * 151 + b * 28) >> 8;
+            let [r, g, b] = tint.map(|t| ((u32::from(t) * grey) >> 8) as u8);
+            rgb(r, g, b)
+        }),
+        Filter::Shade(color) => map_pixels(target, area, |p| {
+            let [_, r, g, b] = p.to_be_bytes();
+            let scale = |value: u8, by: u8| ((u32::from(value) * (u32::from(by) + 1)) >> 8) as u8;
+            rgb(scale(r, color[0]), scale(g, color[1]), scale(b, color[2]))
+        }),
     }
 }
 
@@ -164,30 +188,6 @@ fn map_pixels(target: &mut Surface, area: Rect, change: impl Fn(u32) -> u32) {
             *pixel = change(*pixel);
         }
     }
-}
-
-fn invert(target: &mut Surface, area: Rect) {
-    map_pixels(target, area, |p| p ^ 0x00ff_ffff);
-}
-
-fn monochrome(target: &mut Surface, area: Rect, tint: [u8; 3]) {
-    map_pixels(target, area, |p| {
-        let [_, r, g, b] = p.to_be_bytes().map(u32::from);
-        let grey = (r * 77 + g * 151 + b * 28) >> 8;
-        let [r, g, b] = tint.map(|t| ((u32::from(t) * grey) >> 8) as u8);
-        rgb(r, g, b)
-    });
-}
-
-fn shade(target: &mut Surface, area: Rect, clip: Rect, color: [u8; 3]) {
-    let Some(area) = area.intersect(clip) else {
-        return;
-    };
-    map_pixels(target, area, |p| {
-        let [_, r, g, b] = p.to_be_bytes();
-        let scale = |value: u8, by: u8| ((u32::from(value) * (u32::from(by) + 1)) >> 8) as u8;
-        rgb(scale(r, color[0]), scale(g, color[1]), scale(b, color[2]))
-    });
 }
 
 #[cfg(test)]

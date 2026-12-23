@@ -6,7 +6,7 @@
 
 use std::f64::consts::PI;
 
-use crate::{Rect, Surface};
+use crate::{Canvas, Rect, Surface, Weight};
 
 const STRIPE: i32 = 16;
 const CURTAIN: i32 = 24;
@@ -91,15 +91,8 @@ impl Transition<'_> {
     /// previous frame.
     ///
     /// # Panics
-    /// If the three surfaces differ in size.
-    pub fn draw(
-        &self,
-        screen: &mut Surface,
-        from: &Surface,
-        to: &Surface,
-        elapsed: u32,
-        duration: u32,
-    ) {
+    /// If the three canvases differ in size.
+    pub fn draw<C: Canvas>(&self, screen: &mut C, from: &C, to: &C, elapsed: u32, duration: u32) {
         use TransitionKind::*;
 
         assert_same_size(screen, from);
@@ -114,14 +107,14 @@ impl Transition<'_> {
         let at = |span: i32| (span as u64 * u64::from(elapsed) / u64::from(duration)) as i32;
 
         match self.kind {
-            MosaicOut => return mosaic(screen, from, 5 - at(6)),
-            MosaicIn => return mosaic(screen, to, at(6)),
+            MosaicOut => return screen.mosaic(from, 160 >> (5 - at(6))),
+            MosaicIn => return screen.mosaic(to, 160 >> at(6)),
             _ if area.is_empty() => return,
             _ => {}
         }
 
         let (w, h) = (screen.rect().w, screen.rect().h);
-        let mut blit = |src: &Surface, part: Rect, x: i32, y: i32| {
+        let mut blit = |src: &C, part: Rect, x: i32, y: i32| {
             screen.copy_from(src, part, x, y, area);
         };
         // Shutters and curtains only paint strips of `to` over the previous frame.
@@ -212,33 +205,34 @@ impl Transition<'_> {
                 blit(from, Rect::new(0, done, w, h - done), 0, 0);
                 blit(to, Rect::new(0, 0, w, done), 0, h - done - 1);
             }
-            Crossfade => blend(screen, from, to, area, None, at(256) as u32, false),
-            MaskFade => blend(screen, from, to, area, self.mask, at(256) as u32, true),
+            Crossfade => screen.mix(from, to, area, Weight::Even(at(256) as u8)),
+            MaskFade => screen.mix(from, to, area, self.weight(at(256) as u32, true)),
             // Without a mask the low byte of 0..512 wraps, so it crossfades twice, as in C++.
-            MaskCrossfade => blend(screen, from, to, area, self.mask, at(512) as u32, false),
+            MaskCrossfade => screen.mix(from, to, area, self.weight(at(512) as u32, false)),
             Instant | MosaicOut | MosaicIn => unreachable!("handled above"),
+        }
+    }
+
+    fn weight(&self, value: u32, sharp: bool) -> Weight<'_> {
+        match self.mask {
+            Some(Mask(mask)) if !mask.pixels().is_empty() => Weight::Mask { mask, value, sharp },
+            _ => Weight::Even(value as u8),
         }
     }
 }
 
-fn assert_same_size(a: &Surface, b: &Surface) {
-    assert!(
-        a.width() == b.width() && a.height() == b.height(),
-        "surfaces differ in size"
-    );
+fn assert_same_size<C: Canvas>(a: &C, b: &C) {
+    assert_eq!(a.rect(), b.rect(), "canvases differ in size");
 }
 
 /// ONScripter's `alphaBlend`. `area` must lie on the surfaces.
-fn blend(
+pub(crate) fn mix_pictures(
     screen: &mut Surface,
     from: &Surface,
     to: &Surface,
     area: Rect,
-    mask: Option<Mask>,
-    value: u32,
-    fade: bool,
+    weight: Weight<'_>,
 ) {
-    let mask = mask.map(|m| m.0).filter(|m| !m.pixels().is_empty());
     for y in area.y..area.y + area.h {
         let pairs = from
             .span(area.x, y, area.w)
@@ -246,15 +240,18 @@ fn blend(
             .zip(to.span(area.x, y, area.w));
         let line = screen.span_mut(area.x, y, area.w);
         for ((out, (&a, &b)), x) in line.iter_mut().zip(pairs).zip(area.x as u32..) {
-            let alpha = match mask {
-                Some(m) => {
-                    let level = m.pixel(x % m.width(), y as u32 % m.height()) & 0xff;
+            let alpha = match weight {
+                Weight::Mask { mask, value, sharp } => {
+                    let level = mask.pixel(x % mask.width(), y as u32 % mask.height()) & 0xff;
                     let over = value.saturating_sub(level);
-                    // A fade switches each pixel at once; a crossfade ramps it.
-                    let alpha = if fade && over > 0 { 255 } else { over.min(255) };
+                    let alpha = if sharp && over > 0 {
+                        255
+                    } else {
+                        over.min(255)
+                    };
                     alpha + 1
                 }
-                None => (value & 0xff) + 1,
+                Weight::Even(value) => u32::from(value) + 1,
             };
             *out = mix(a, b, alpha);
         }
@@ -271,10 +268,7 @@ fn mix(a: u32, b: u32, alpha: u32) -> u32 {
     0xff00_0000 | channels(0x00ff_00ff) | channels(0x0000_ff00)
 }
 
-/// Fills `screen` with blocks of `160 >> level` pixels, aligned to the bottom left corner. Each
-/// takes the color of its bottom left pixel.
-fn mosaic(screen: &mut Surface, picture: &Surface, level: i32) {
-    let size = 160 >> level.max(0);
+pub(crate) fn mosaic(screen: &mut Surface, picture: &Surface, size: i32) {
     let Rect { w, h, .. } = screen.rect();
     for bottom in (0..h).rev().step_by(size as usize) {
         for left in (0..w).step_by(size as usize) {
@@ -289,11 +283,11 @@ impl Quake {
     /// for [`Quake::Random`] and is not called otherwise. `amplitude` is limited to ±2000.
     ///
     /// # Panics
-    /// If the surfaces differ in size.
-    pub fn draw(
+    /// If the canvases differ in size.
+    pub fn draw<C: Canvas>(
         self,
-        screen: &mut Surface,
-        picture: &Surface,
+        screen: &mut C,
+        picture: &C,
         amplitude: i32,
         elapsed: u32,
         duration: u32,
