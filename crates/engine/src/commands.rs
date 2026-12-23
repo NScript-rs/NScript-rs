@@ -447,6 +447,7 @@ impl Engine {
         let style = Style {
             size: number.font_size,
             space: [0, 0],
+            shadow: None,
             ..self.text.style().clone()
         };
         let image = (self.text).draw_sprite(&text, &style, &[hex(number.color)], true);

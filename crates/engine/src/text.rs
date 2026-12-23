@@ -74,8 +74,8 @@ pub(crate) struct TextSettings {
     cursor_area: Option<Rect>,
 }
 
-impl Default for TextSettings {
-    fn default() -> Self {
+impl TextSettings {
+    pub fn new(vm: &Vm) -> Self {
         Self {
             speeds: DEFAULT_SPEEDS,
             speed: 1,
@@ -85,7 +85,7 @@ impl Default for TextSettings {
             automatic_time: 1000,
             characters: 0,
             choice_colors: [0xaaaaaa, 0xffffff],
-            shade_distance: [1, 1],
+            shade_distance: usual_shadow(vm),
             cursors: Default::default(),
             windows: HashMap::new(),
             next_character: 0,
@@ -94,9 +94,7 @@ impl Default for TextSettings {
             cursor_area: None,
         }
     }
-}
 
-impl TextSettings {
     /// How long a wait for a click lasts if the player does nothing.
     pub fn time_for_page(&self) -> Option<i32> {
         match self.automatic_time {
@@ -126,6 +124,12 @@ impl TextSettings {
     }
 }
 
+/// Where shadows fall unless `shadedistance` moves them. NScripter puts them to the right only,
+/// ONScripter also down.
+pub(crate) fn usual_shadow(vm: &Vm) -> [i32; 2] {
+    [1, vm.dialect().is_ponscripter().into()]
+}
+
 pub(crate) fn new_window(vm: &Vm, font: Font) -> TextWindow {
     let layout = match vm.dialect().is_ponscripter() {
         true => Layout::Ponscripter,
@@ -137,6 +141,7 @@ pub(crate) fn new_window(vm: &Vm, font: Font) -> TextWindow {
     let style = Style {
         x: 21,
         bold: true,
+        shadow: Some(usual_shadow(vm)),
         ..Style::default()
     };
     window.set_style(style, None);

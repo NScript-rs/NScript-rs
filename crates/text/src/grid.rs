@@ -154,14 +154,25 @@ impl Painter {
             if pen.vertical {
                 style.extent = Extent::Cells(1, 1000);
             }
-            let below = body * pen.style.pitch()[axis];
-            let spare = below - above * style.size[axis];
-            if spare <= 0 {
-                margin = (1 - spare) / 2;
+            let pitch = pen.style.pitch()[axis];
+            if self.rules.encoding == Encoding::Utf8 {
+                let spare = body * pitch - above * style.size[axis];
+                if spare <= 0 {
+                    margin = (1 - spare) / 2;
+                } else if above > 0 {
+                    let side = (spare + above) / (above * 2);
+                    *[&mut style.x, &mut style.y][axis] += side;
+                    style.space[axis] = side * 2;
+                }
             } else if above > 0 {
-                let side = (spare + above) / (above * 2);
-                *[&mut style.x, &mut style.y][axis] += side;
-                style.space[axis] = side * 2;
+                // Fitted to the places where NScripter 3.07 puts ruby. ONScripter spreads it
+                // a little differently.
+                let missing = above * style.size[axis] - body * pen.style.size[axis];
+                margin = missing.max(0) / 2;
+                let below = body * pitch + margin * 2;
+                let step = (below * 2 + pitch) / (above * 2 + 1);
+                style.space[axis] = step - style.size[axis];
+                *[&mut style.x, &mut style.y][axis] += style.space[axis] / 2;
             }
             ruby = Pen {
                 vertical: pen.vertical,

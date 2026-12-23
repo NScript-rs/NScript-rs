@@ -644,3 +644,47 @@ fn a_text_routine_can_end_without_a_command() {
     game.click();
     assert_eq!((game.int(0), game.int(1)), (3, 1));
 }
+
+/// What follows was compared with the pictures of NScripter 3.07.
+fn window_after(mode: i32, commands: &str) -> bool {
+    let window = WINDOW.replace("#ffffff", "#999999");
+    let body =
+        format!("*start\nerasetextwindow {mode}\n{window}\nbg white,1\nあ\n{commands}\nclick");
+    let mut game = Game::new("", &body);
+    // Each effect takes a frame.
+    while game.engine.waiting() == Waiting::Time {
+        game.after(16);
+    }
+    game.pixel(300, 100) != 0xffffff
+}
+
+#[test]
+fn printing_nothing_new_keeps_the_text_window() {
+    for mode in 0..3 {
+        assert!(window_after(mode, "print 1"), "{mode}");
+        let new = "lsp 1,\">10,10,#ff0000\",500,400\nprint 1";
+        assert_eq!(window_after(mode, new), mode == 0, "{mode}");
+    }
+}
+
+#[test]
+fn portraits_can_leave_the_text_window() {
+    for (mode, stays) in [(0, true), (1, false), (2, true)] {
+        let new = "ld c,\">10,10,#ff0000\",1\ncl a,1";
+        assert_eq!(window_after(mode, new), stays, "{mode}");
+        assert_eq!(window_after(mode, "bg white,1"), mode == 0, "{mode}");
+    }
+}
+
+#[test]
+fn shadows_fall_to_the_right_and_numbers_have_none() {
+    let body = "*start\nbg #808080,1\nlsp 1,\":s/10,10,0;#ffffffあ\",100,100\n\
+                prnum 1,5,200,200,10,10,#ffffff\nprint 1\nclick";
+    let game = Game::new("", body);
+    let rows = |x: u32, y: u32, color| {
+        let row = |y: &u32| (x..x + 40).any(|x| game.pixel(x, *y) == color);
+        (y..y + 20).filter(row).collect::<Vec<_>>()
+    };
+    assert_eq!(rows(100, 100, 0), rows(100, 100, 0xffffff));
+    assert_eq!(rows(200, 200, 0), []);
+}

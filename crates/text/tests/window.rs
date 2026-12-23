@@ -198,7 +198,7 @@ fn ruby() {
     // The text moves down by the space between lines, with 5-pixel ruby right above it.
     assert!(!lit(&w, 2, 0) && lit(&w, 2, 6) && lit(&w, 25, 15) && !lit(&w, 25, 5));
     let ruby: Vec<_> = (0..24).filter(|&x| lit(&w, x, 3)).collect();
-    assert_eq!(ruby, [3, 4, 5, 6, 7, 14, 15, 16, 17, 18]);
+    assert_eq!(ruby, [2, 3, 4, 5, 6, 12, 13, 14, 15, 16]);
     assert_eq!(w.place(), (3, 0));
 
     // Ruby that is wider than its text pushes the text apart.

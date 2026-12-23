@@ -396,7 +396,7 @@ impl Engine {
         self.clear_state();
         self.vm.define_again()?;
         self.saving = Saving::default();
-        self.menu_settings = MenuSettings::default();
+        self.menu_settings = MenuSettings::new(&self.vm);
         self.menu_enabled = true;
         self.effects = Effects::default();
         self.text_routine = None;

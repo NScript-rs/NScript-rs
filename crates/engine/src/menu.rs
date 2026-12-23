@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 use nscript_render::{Rect, Sprite, Transparency, Window};
 use nscript_script::{Encoding, VarRef};
 use nscript_text::{Extent, PausedPage, Style};
-use nscript_vm::Result;
+use nscript_vm::{Result, Vm};
 
 use crate::{
     Engine, SaveTime,
@@ -21,7 +21,7 @@ use crate::{
     engine::Wait,
     game::codec,
     sounds,
-    text::hex,
+    text::{hex, usual_shadow},
 };
 
 /// Most slots that a page can show.
@@ -67,15 +67,15 @@ pub(crate) struct MenuSettings {
     click_sounds: Vec<Vec<u8>>,
 }
 
-impl Default for MenuSettings {
-    fn default() -> Self {
+impl MenuSettings {
+    pub fn new(vm: &Vm) -> Self {
         Self {
             erases_sprites: false,
             style: Style {
                 size: [26, 26],
                 space: [0, 2],
                 bold: true,
-                shadow: Some([1, 1]),
+                shadow: Some(usual_shadow(vm)),
                 ..Style::default()
             },
             window_color: [0xcc; 3],

@@ -212,6 +212,8 @@ impl Engine {
             scene: Scene::new(width, height),
             screen: Surface::new(width, height, rgb(0, 0, 0)),
             text: text::new_window(&vm, font),
+            menu_settings: MenuSettings::new(&vm),
+            text_settings: TextSettings::new(&vm),
             vm,
             files: Files {
                 assets,
@@ -223,7 +225,6 @@ impl Engine {
             skips: Skips::default(),
             sounds: Sounds::default(),
             menu_enabled: true,
-            menu_settings: MenuSettings::default(),
             menu: None,
             now: 0,
             wait: Wait::Nothing,
@@ -243,7 +244,6 @@ impl Engine {
             portraits: [const { None }; 3],
             portrait_x: [1, 2, 3].map(|n| width as i32 * n / 4),
             portrait_order: vec![2, 1, 0],
-            text_settings: TextSettings::default(),
             window: Some(Window::Shade {
                 // A pixel more than the screen, as in NScripter.
                 area: Rect::new(0, 0, width as i32 + 1, height as i32 + 1),
@@ -408,7 +408,10 @@ impl Engine {
         }
         match event {
             Event::Command { name, args } => {
-                if self.text_shown && self.window_hiding != 0 && crate::commands::hides_text(name) {
+                if name == "print" && self.has_nothing_to_print() {
+                    return Ok(());
+                }
+                if self.text_shown && self.window_goes_for(name) {
                     self.show_window(false);
                     self.postponed = Some(Event::Command { name, args });
                 } else if !self.text_shown && crate::commands::shows_text(name) {
@@ -569,6 +572,27 @@ impl Engine {
         let back_to_front = self.portrait_order.iter().rev();
         let sprites = back_to_front.filter_map(|&i| self.portraits[i].clone());
         self.scene.portraits = sprites.collect();
+    }
+
+    /// Whether the text window goes away before this command. With `erasetextwindow 2` it stays
+    /// while the portraits change.
+    fn window_goes_for(&self, command: &str) -> bool {
+        match self.window_hiding {
+            0 => false,
+            2 if matches!(command, "ld" | "cl") => false,
+            _ => crate::commands::hides_text(command),
+        }
+    }
+
+    /// NScripter leaves out a `print` that would change nothing, so the text window stays.
+    fn has_nothing_to_print(&mut self) -> bool {
+        if !self.text_shown || self.window_hiding == 0 || self.vm.dialect().is_ponscripter() {
+            return false;
+        }
+        self.compose();
+        let mut scene = self.screen.clone();
+        self.scene.draw(&mut scene, self.screen.rect());
+        scene.pixels() == self.screen.pixels()
     }
 
     /// Changes the screen to the scene as it is now.
