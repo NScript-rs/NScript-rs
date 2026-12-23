@@ -579,24 +579,33 @@ impl Reader<'_> {
     /// that fit. Arguments that are left out do not appear in the result. The result
     /// is `None` for a shape without forms, and then nothing is read.
     ///
-    /// This is stricter than the engines, which often accept a missing comma or argument.
-    /// Commands for which scripts depend on that must read their arguments one at a time.
+    /// ONScripter accepts a missing comma between two arguments, so its dialects get a second
+    /// try without that rule, which must use up the whole command. It is still stricter than
+    /// the engines, which often accept a missing argument too.
     pub fn read_args(&mut self, shape: &Shape, env: &dyn Env) -> Result<Option<Vec<ArgValue>>> {
         let Shape::Forms(forms) = shape else {
             return Ok(None);
         };
         let begin = self.clone();
         let mut fits = None;
-        for form in forms {
-            *self = begin.clone();
-            let mut values = Vec::new();
-            if !matches!(self.form(form, env, &mut values), Ok(true)) {
-                continue;
+        let passes: &[bool] = match self.dialect.is_ponscripter() {
+            true => &[false],
+            false => &[false, true],
+        };
+        for &lax in passes {
+            for form in forms {
+                *self = begin.clone();
+                let mut values = Vec::new();
+                if !matches!(self.form(form, env, &mut values, lax), Ok(true)) {
+                    continue;
+                }
+                if !self.comma && matches!(self.byte(self.pos), None | Some(b'\n' | b':' | b';')) {
+                    return Ok(Some(values));
+                }
+                if !lax {
+                    fits.get_or_insert((self.clone(), values));
+                }
             }
-            if !self.comma && matches!(self.byte(self.pos), None | Some(b'\n' | b':' | b';')) {
-                return Ok(Some(values));
-            }
-            fits.get_or_insert((self.clone(), values));
         }
         *self = begin;
         let (reader, values) = fits.ok_or(Error::BadArguments { at: self.pos })?;
@@ -605,16 +614,22 @@ impl Reader<'_> {
     }
 
     /// Reads the arguments of `form`, which are at the current position.
-    fn form(&mut self, form: &Form, env: &dyn Env, values: &mut Vec<ArgValue>) -> Result<bool> {
+    fn form(
+        &mut self,
+        form: &Form,
+        env: &dyn Env,
+        values: &mut Vec<ArgValue>,
+        lax: bool,
+    ) -> Result<bool> {
         for arg in form {
-            // Everything but the first argument must follow a comma.
-            let ready = values.is_empty() || self.comma;
+            // Unless `lax`, everything but the first argument must follow a comma.
+            let ready = lax || values.is_empty() || self.comma;
             match arg {
                 Arg::Optional(group) | Arg::Repeat(group) => {
                     let mut again = ready;
                     while again {
                         let (before, count) = (self.clone(), values.len());
-                        if !self.form(group, env, values)? {
+                        if !self.form(group, env, values, lax)? {
                             values.truncate(count);
                             *self = before;
                             break;
@@ -629,7 +644,7 @@ impl Reader<'_> {
                         let (before, count) = (self.clone(), values.len());
                         self.comma |= !found;
                         self.next_line();
-                        if !self.comma || !self.form(group, env, values)? {
+                        if !self.comma || !self.form(group, env, values, lax)? {
                             values.truncate(count);
                             *self = before;
                             break;
@@ -1040,6 +1055,25 @@ mod tests {
     }
 
     #[test]
+    fn commands_that_scripts_write_loosely() {
+        let env = TestEnv::new();
+        for (line, count) in [("vsp 300 0", 2), ("vsp 30", 1), ("bg black", 1)] {
+            let (name, args) = line.split_once(' ').unwrap();
+            let shape = &crate::commands::find(name.as_bytes()).unwrap().shape;
+            let mut r = reader(args);
+            let values = r.read_args(shape, &env).unwrap().unwrap();
+            assert_eq!((values.len(), r.pos()), (count, args.len()), "{line}");
+        }
+    }
+
+    #[test]
+    fn ponscripter_needs_commas() {
+        let mut r = Reader::new(b"1 2", Dialect::ponscripter(Encoding::Utf8), 0);
+        let shape = "int,int".parse().unwrap();
+        assert!(r.read_args(&shape, &TestEnv::new()).is_err());
+    }
+
+    #[test]
     fn shaped_arguments() {
         for (shape, text, expected) in [
             ("-", ":x", ">:x"),
@@ -1095,7 +1129,15 @@ mod tests {
             ("int", "1 mov", "1>mov"),
             ("int | int,int", "1,2", "1 2>"),
             ("int,int", "1", "error"),
-            ("int,int", "1 2", "error"),
+            ("int,int", "1 2", "1 2>"),
+            ("int,int", "1 2 3", "error"),
+            ("int,[int,[int]]", "300 0", "300 0>"),
+            ("int,[int,[int]]", "30", "30>"),
+            (
+                "{black white},[effect] | color,[effect] | str,[effect]",
+                "black",
+                "black>",
+            ),
             ("ivar", "1", "error"),
             ("label", "\"a\"", "error"),
         ] {

@@ -43,7 +43,7 @@ bcursor	P	nscr,ogapee,insani,jh,yuri,zero	New Button Processing	-
 bdef	P	nscr,ogapee,insani,jh,yuri,zero	New Button Processing	str
 bdown	P	nscr,ogapee,insani,jh,yuri,zero	New Button Processing	-
 bexec	P	nscr,ogapee,insani,jh,yuri,zero	New Button Processing	var,[var]
-bg	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Image Display	{black white},effect | color,effect | str,effect
+bg	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Image Display	{black white},[effect] | color,[effect] | str,[effect]
 bgalia	D	nscr	Image Display	int,int,int,int
 bgcopy	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Image Display	-
 bgcpy	-	ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught		-
@@ -714,8 +714,8 @@ versionstr	D	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Console	s
 video	-	ru		str,int,int,[int,[int,[int,[str]]]]
 videovol	-	ru		int
 voicevol	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Music/SFX Playback	int
-vsp	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Image Display	int,int,[int]
-vsp2	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,lons	Extended Sprites	int,int,[int]
+vsp	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught,lons	Image Display	int,[int,[int]]
+vsp2	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,lons	Extended Sprites	int,[int,[int]]
 vsp2_when	-	pons,07th		str,int,[int]
 vsp_when	-	pons,07th		str,int,[int]
 vv_setlog	-	ru		int
