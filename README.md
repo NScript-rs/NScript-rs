@@ -4,8 +4,8 @@ A new engine, written in Rust, for running NScripter and ONScripter games. The a
 support the features of the original NScripter and of the relevant ONScripter branches,
 with each variant handled as a profile over one shared core.
 
-**Status:** early. Pictures, text, choices, waits and sound work in several real games. Saving
-in a running game and menus do not yet.
+**Status:** early. Pictures, text, choices, waits, sound and the save commands of scripts work
+in several real games. The right-click menu does not yet.
 
 ## Layout
 
@@ -35,6 +35,10 @@ building needs the ALSA headers (`libasound2-dev` on Debian and Ubuntu).
 
 Games without a `default.ttf` in their folder use a Japanese or Chinese font of the computer.
 `--font <file>` chooses another one.
+
+Saves have the format of the original engines, so NScripter 3 and ONScripter can load them and
+their saves can be loaded here. They go to the game folder unless `--saves <folder>` says
+otherwise.
 
 ## Working on it
 

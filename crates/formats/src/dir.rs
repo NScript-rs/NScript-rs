@@ -26,6 +26,11 @@ impl GameDir {
     /// Finds an existing file from the name a script uses. ASCII case is ignored and `\`
     /// and `/` are equal. Names that would leave the game directory are not found.
     pub fn resolve(&self, name: &[u8]) -> Option<PathBuf> {
+        self.locate(name).filter(|path| path.is_file())
+    }
+
+    /// Like [`GameDir::resolve`], but gives the path for a new file if there is none yet.
+    pub fn locate(&self, name: &[u8]) -> Option<PathBuf> {
         let (name, _, bad) = self.encoding.decode(name);
         if bad {
             return None;
@@ -43,7 +48,8 @@ impl GameDir {
                 exact
             } else {
                 let mut matches: Vec<_> = fs::read_dir(&path)
-                    .ok()?
+                    .into_iter()
+                    .flatten()
                     .flatten()
                     .filter(|e| {
                         e.file_name()
@@ -54,10 +60,10 @@ impl GameDir {
                     .collect();
                 // Directory order varies between systems, so choose predictably.
                 matches.sort();
-                matches.into_iter().next()?
+                matches.into_iter().next().unwrap_or(exact)
             };
         }
-        path.is_file().then_some(path)
+        Some(path)
     }
 
     pub fn load_script(
@@ -174,6 +180,9 @@ mod tests {
         let up = format!("..\\{}\\a.txt", temp.0.file_name().unwrap().display());
         assert!(dir.resolve(up.as_bytes()).is_none());
         assert!(dir.resolve(b"c:\\a.txt").is_none());
+        let new = dir.locate(b"BMP\\New\\a.bmp");
+        assert_eq!(new, Some(temp.0.join("Bmp/New/a.bmp")));
+        assert!(dir.locate(b"..\\a.txt").is_none());
     }
 
     #[test]

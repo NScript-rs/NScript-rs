@@ -15,6 +15,7 @@ use nscript_script::{
 use crate::{
     Error, Memory, Result,
     calc::{self, Random},
+    place::Returns,
     text,
 };
 
@@ -51,7 +52,7 @@ pub enum Event {
 }
 
 #[derive(Clone, Debug)]
-enum Frame {
+pub(crate) enum Frame {
     Call {
         /// Where `return` goes. `getparam` reads the arguments of the call from here and moves
         /// it past them.
@@ -83,25 +84,26 @@ enum Flow {
 /// A script and its state.
 #[derive(Clone, Debug)]
 pub struct Vm {
-    text: Arc<[u8]>,
-    labels: Arc<Labels>,
+    pub(crate) text: Arc<[u8]>,
+    pub(crate) returns: Returns,
+    pub(crate) labels: Arc<Labels>,
     header: Header,
     dialect: Dialect,
     memory: Memory,
     random: Random,
     user_commands: HashMap<Vec<u8>, UserCommand>,
-    frames: Vec<Frame>,
-    pos: usize,
+    pub(crate) frames: Vec<Frame>,
+    pub(crate) pos: usize,
     /// Start of the last token.
-    start: usize,
+    pub(crate) start: usize,
     /// Position after the last `~`, for `jumpb`.
-    last_tilde: Option<usize>,
+    pub(crate) last_tilde: Option<usize>,
     /// Set by `break`, and by a `for` with nothing to do. Everything up to `next` is skipped.
-    leaving_loop: bool,
+    pub(crate) leaving_loop: bool,
     /// The last token was text, so a line end belongs to the text.
-    after_text: bool,
-    defining: bool,
-    ended: bool,
+    pub(crate) after_text: bool,
+    pub(crate) defining: bool,
+    pub(crate) ended: bool,
 }
 
 impl Vm {
@@ -110,6 +112,7 @@ impl Vm {
         let text = text.into();
         let mut vm = Self {
             labels: Arc::new(Labels::index(&text, dialect.first_label_wins)),
+            returns: Returns::new(&text),
             header: Header::parse(&text, dialect.encoding, dialect.header),
             text,
             dialect,

@@ -162,6 +162,11 @@ impl TextWindow {
         self.delay = delay;
     }
 
+    /// Time for each character, or `None` for the player's speed.
+    pub fn delay(&self) -> Option<u32> {
+        self.delay
+    }
+
     /// `tateyoko`. Ponscripter's layout stays horizontal.
     pub fn set_vertical(&mut self, vertical: bool) {
         self.pen.vertical = vertical && self.painter.rules.layout == Layout::Grid;

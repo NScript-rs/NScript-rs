@@ -9,12 +9,12 @@ use nscript_script::{Dialect, Encoding};
 use nscript_text::Font;
 use nscript_vm::Vm;
 
-use crate::{Assets, Engine};
+use crate::{Assets, Engine, Folder};
 
 impl Engine {
     /// Loads the game in a directory. The engine and the encoding of its script are found from
     /// the script. `seed` starts the random numbers. `font` gives the font for a game that has
-    /// no `default.ttf`.
+    /// no `default.ttf`. Saves go to the same directory, as in the original engines.
     pub fn open(
         directory: &Path,
         seed: u64,
@@ -38,13 +38,15 @@ impl Engine {
             Dialect::detect(&script.bytes, encoding)
         };
         let vm = Vm::new(script.bytes, dialect, seed)?;
-        let mut files = GameFiles::open(
+        let mut assets = GameFiles::open(
             GameDir::new(directory, codec(encoding)),
             &ArchiveSetOptions::default(),
         )?;
-        let own = Assets::read(&mut files, b"default.ttf").and_then(Font::new);
+        let own = Assets::read(&mut assets, b"default.ttf").and_then(Font::new);
         let font = own.or_else(|| font(encoding)).ok_or("no font found")?;
-        Ok(Self::new(vm, Box::new(files), font))
+        let mut engine = Self::new(vm, Box::new(assets), font);
+        engine.set_storage(Box::new(Folder::new(directory, encoding)));
+        Ok(engine)
     }
 
     /// Text of the game, such as a window title, as a string.
@@ -55,11 +57,11 @@ impl Engine {
 
     /// A file of the game, or `None` if it is missing or damaged.
     pub fn read_file(&mut self, name: &[u8]) -> Option<Vec<u8>> {
-        self.assets.read(name)
+        self.files.read(name)
     }
 }
 
-fn codec(encoding: Encoding) -> &'static encoding_rs::Encoding {
+pub(crate) fn codec(encoding: Encoding) -> &'static encoding_rs::Encoding {
     match encoding {
         Encoding::ShiftJis => encoding_rs::SHIFT_JIS,
         Encoding::Gbk => encoding_rs::GBK,

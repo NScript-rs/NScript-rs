@@ -16,9 +16,11 @@
 mod calc;
 mod error;
 mod memory;
+mod place;
 mod text;
 mod vm;
 
 pub use error::{Error, Result};
 pub use memory::Memory;
+pub use place::{Place, SavedFrame};
 pub use vm::{Event, Vm};

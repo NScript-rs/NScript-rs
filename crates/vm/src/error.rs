@@ -19,6 +19,8 @@ pub enum Error {
     BadArrayAccess(i32),
     /// The script needs more memory or deeper calls than this engine allows.
     TooLarge(&'static str),
+    /// A saved position that is not in this script.
+    BadPosition,
 }
 
 impl fmt::Display for Error {
@@ -30,6 +32,7 @@ impl fmt::Display for Error {
             Self::TextInDefinitions => f.write_str("text before the `game` command"),
             Self::BadArrayAccess(n) => write!(f, "bad access to array ?{n}"),
             Self::TooLarge(what) => write!(f, "{what} is too large"),
+            Self::BadPosition => f.write_str("the saved position is not in this script"),
         }
     }
 }

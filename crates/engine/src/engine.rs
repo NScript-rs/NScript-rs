@@ -10,10 +10,14 @@ use nscript_text::{Font, TextWindow};
 use nscript_vm::{Error, Event, Result, Vm};
 
 use crate::{
-    Assets, Input, Key,
+    Assets, Input, Key, MemoryStorage, Storage,
     buttons::{Buttons, Control, Look, parse_control},
     effect::{Effect, Effects, Running},
-    images, text,
+    images,
+    saving::Saving,
+    sounds::Sounds,
+    storage::Files,
+    text,
     text::{TextCall, TextSettings},
 };
 
@@ -32,6 +36,8 @@ pub enum Request {
     Title(Vec<u8>),
     /// `systemcall` and other uses of menus that this crate does not have yet.
     Menu(Vec<u8>),
+    /// Something went wrong that the player should know, such as a save that was not written.
+    Warning(String),
 }
 
 /// What the game is waiting for.
@@ -113,7 +119,11 @@ pub(crate) struct Pointer {
 /// A running game.
 pub struct Engine {
     pub(crate) vm: Vm,
-    pub(crate) assets: Box<dyn Assets>,
+    pub(crate) files: Files,
+    pub(crate) saving: Saving,
+    pub(crate) sounds: Sounds,
+    /// `rmode`: whether a right click opens the menu.
+    pub(crate) menu_enabled: bool,
     pub(crate) scene: Scene,
     /// What the player sees. It follows the scene only where a command says so.
     pub(crate) screen: Surface,
@@ -144,7 +154,7 @@ pub struct Engine {
     /// The text window is on the screen.
     pub(crate) text_shown: bool,
     /// `erasetextwindow`: whether the window goes away for picture commands.
-    pub(crate) hides_window: bool,
+    pub(crate) window_hiding: i32,
     pub(crate) text_routine: Option<Vec<u8>>,
     pub(crate) tag_routine: Option<Vec<u8>>,
     pub(crate) text_wait: TextWait,
@@ -171,7 +181,8 @@ pub struct Engine {
 }
 
 impl Engine {
-    /// `vm` must not have run yet.
+    /// `vm` must not have run yet. Saves stay in memory until [`Engine::set_storage`] says
+    /// where they go.
     pub fn new(vm: Vm, assets: Box<dyn Assets>, font: Font) -> Self {
         let (width, height) = (vm.header().width, vm.header().height);
         Self {
@@ -179,7 +190,13 @@ impl Engine {
             screen: Surface::new(width, height, rgb(0, 0, 0)),
             text: text::new_window(&vm, font),
             vm,
-            assets,
+            files: Files {
+                assets,
+                storage: Box::new(MemoryStorage::default()),
+            },
+            saving: Saving::default(),
+            sounds: Sounds::default(),
+            menu_enabled: true,
             now: 0,
             wait: Wait::Nothing,
             postponed: None,
@@ -200,11 +217,12 @@ impl Engine {
             portrait_order: vec![2, 1, 0],
             text_settings: TextSettings::default(),
             window: Some(Window::Shade {
-                area: Rect::new(0, 0, width as i32, height as i32),
+                // A pixel more than the screen, as in NScripter.
+                area: Rect::new(0, 0, width as i32 + 1, height as i32 + 1),
                 color: [0x99; 3],
             }),
             text_shown: false,
-            hides_window: true,
+            window_hiding: 1,
             text_routine: None,
             tag_routine: None,
             text_wait: TextWait::None,
@@ -226,6 +244,11 @@ impl Engine {
             control_held: false,
             random: 0x2545_f491,
         }
+    }
+
+    /// Sets where the game keeps the files that it writes, before it runs.
+    pub fn set_storage(&mut self, storage: Box<dyn Storage>) {
+        self.files.storage = storage;
     }
 
     /// The picture to show.
@@ -334,9 +357,17 @@ impl Engine {
 
     fn handle(&mut self, event: Event) -> Result<()> {
         self.show_new_text();
+        let begins_page = match &event {
+            Event::Text { .. } => true,
+            Event::Command { name, .. } => crate::commands::shows_text(name),
+            _ => false,
+        };
+        if begins_page {
+            self.begin_page();
+        }
         match event {
             Event::Command { name, args } => {
-                if self.text_shown && self.hides_window && crate::commands::hides_text(name) {
+                if self.text_shown && self.window_hiding != 0 && crate::commands::hides_text(name) {
                     self.show_window(false);
                     self.postponed = Some(Event::Command { name, args });
                 } else if !self.text_shown && crate::commands::shows_text(name) {
@@ -362,7 +393,10 @@ impl Engine {
             Event::Unsupported(name) => {
                 self.ignored.insert(name);
             }
-            Event::End => self.wait = Wait::Ended,
+            Event::End => {
+                self.save_globals();
+                self.wait = Wait::Ended;
+            }
             _ => {}
         }
         Ok(())
@@ -496,7 +530,7 @@ impl Engine {
         self.scene.draw(&mut to, from.rect());
         let mask = effect.mask.as_ref().filter(|_| matches!(number, 15 | 18));
         let mask = mask.and_then(|name| {
-            let sprite = images::load_image(name, &mut self.vm, self.assets.as_mut())?;
+            let sprite = images::load_image(name, &mut self.vm, &mut self.files)?;
             Some(sprite.surface)
         });
         let running = Running::transition(number, mask, from, to, self.now, duration);
@@ -610,7 +644,7 @@ impl Engine {
                 let escape = self.uses_escape && input == Input::Press(Key::Escape);
                 self.press_button(if escape { -10 } else { -1 });
             }
-            Wait::TextClick { .. } | Wait::Choice => {
+            Wait::TextClick { .. } | Wait::Choice if self.menu_enabled => {
                 self.requests.push(Request::Menu(b"rmenu".to_vec()))
             }
             _ => {}

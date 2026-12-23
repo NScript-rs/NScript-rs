@@ -18,7 +18,7 @@ use std::{
 };
 
 use nscript_audio::SoundBank;
-use nscript_engine::{Engine, Input, Key, Request, Waiting};
+use nscript_engine::{Engine, Folder, Input, Key, Request, Waiting};
 use nscript_text::Font;
 use winit::{
     application::ApplicationHandler,
@@ -37,6 +37,7 @@ Usage: nscript [options] [game directory]
   --fullscreen         start in full screen (F11 or Alt+Enter changes it)
   --mute               open no audio device
   --font <file>        font for games that have no default.ttf
+  --saves <folder>     where saves go, if not to the game directory
   --soundfont <file>   instruments for MIDI music, in SF2 format";
 
 /// The shortest time between two pictures.
@@ -49,6 +50,7 @@ struct Options {
     fullscreen: bool,
     mute: bool,
     font: Option<PathBuf>,
+    saves: Option<PathBuf>,
     soundfont: Option<PathBuf>,
 }
 
@@ -60,6 +62,7 @@ impl Options {
             fullscreen: false,
             mute: false,
             font: None,
+            saves: None,
             soundfont: None,
         };
         let mut has_directory = false;
@@ -68,6 +71,7 @@ impl Options {
                 "--fullscreen" => options.fullscreen = true,
                 "--mute" => options.mute = true,
                 "--font" => options.font = Some(args.next()?.into()),
+                "--saves" => options.saves = Some(args.next()?.into()),
                 "--soundfont" => options.soundfont = Some(args.next()?.into()),
                 _ if arg.starts_with('-') || has_directory => return None,
                 _ => {
@@ -153,6 +157,7 @@ impl Player {
                 }
                 None => Ok(()),
             },
+            Request::Warning(message) => Err(message.into()),
             other => Err(format!("not supported yet: {other:?}").into()),
         };
         if let Err(e) = result {
@@ -321,12 +326,16 @@ fn run(options: Options) -> Result<(), Box<dyn Error>> {
         None => None,
     };
     let find_font = |encoding| font.or_else(|| font::find(encoding));
-    let engine = Engine::open(&options.directory, seed, find_font).map_err(|e| {
+    let mut engine = Engine::open(&options.directory, seed, find_font).map_err(|e| {
         format!(
             "cannot open the game in {}: {e}",
             options.directory.display()
         )
     })?;
+    if let Some(saves) = options.saves {
+        let encoding = engine.vm().dialect().encoding;
+        engine.set_storage(Box::new(Folder::new(saves, encoding)));
+    }
     let bank = match &options.soundfont {
         Some(path) => Some(SoundBank::new(&fs::read(path)?)?),
         None => None,
@@ -352,7 +361,12 @@ fn run(options: Options) -> Result<(), Box<dyn Error>> {
         window: None,
         last_drawn: None,
     };
-    event_loop.run_app(&mut player)?;
+    let result = event_loop.run_app(&mut player);
+    player.engine.save_globals();
+    for request in player.engine.take_requests() {
+        player.carry_out(request);
+    }
+    result?;
     Ok(())
 }
 

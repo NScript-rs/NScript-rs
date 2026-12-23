@@ -18,7 +18,7 @@ use std::{
 };
 
 use image::{ExtendedColorType, ImageEncoder, codecs::png::PngEncoder};
-use nscript_engine::{Engine, Input, Waiting};
+use nscript_engine::{Engine, Input, MemoryStorage, Waiting};
 use nscript_render::Surface;
 use nscript_text::Font;
 
@@ -40,6 +40,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut choices = choices.into_iter();
 
     let mut engine = Engine::open(root.as_ref(), 1, |_| Font::new(fs::read(font).ok()?))?;
+    // Do not write into the game.
+    engine.set_storage(Box::new(MemoryStorage::default()));
 
     let mut now = 0;
     let mut pictures = 0;

@@ -118,7 +118,9 @@ impl Slot {
         }
         let mut io = Io::Write(out);
         // Writing changes nothing and cannot fail; the clone satisfies the shared layout.
-        let written = layout(&mut io, &mut self.clone(), &Limits::default(), format);
+        let mut slot = self.clone();
+        slot.order_text_color(format);
+        let written = layout(&mut io, &mut slot, &Limits::default(), format);
         debug_assert!(written.is_ok());
         let Io::Write(mut out) = io else {
             return Vec::new();
@@ -129,6 +131,17 @@ impl Slot {
             out.extend_from_slice(b"\"*");
         }
         out
+    }
+}
+
+impl Slot {
+    /// NScripter keeps the text colour as red, blue, green, unlike ONScripter. Files without
+    /// magic can be from either, and differ in the first of `before_button_image`.
+    fn order_text_color(&mut self, format: Format) {
+        let is_nscripter = self.unknown.before_button_image[0] != 1;
+        if matches!(format, Format::Original { .. }) && is_nscripter {
+            self.text_color.swap(1, 2);
+        }
     }
 }
 
@@ -158,6 +171,7 @@ fn read_body(data: &[u8], limits: &Limits, format: Format) -> Result<(Slot, Opti
     let Io::Read(reader) = io else {
         return Err(Error::Malformed("not reading"));
     };
+    slot.order_text_color(format);
     // A file without tags gets an empty one for each page, as ONScripter would write them.
     if matches!(format, Format::Ponscripter { .. }) || format.version() < 205 {
         slot.page_tags = vec![Vec::new(); slot.text_pages.len()];

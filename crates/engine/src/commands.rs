@@ -2,8 +2,10 @@
 
 //! What each command does.
 
-use nscript_render::{Affine, BlendMode, Negative, Quake, Rect, Sprite, Surface, Transparency};
+use nscript_render::{Affine, BlendMode, Quake, Rect, Sprite, Surface, Transparency};
+use nscript_saves::{Bar, Number};
 use nscript_script::{ArgValue, VarRef};
+use nscript_text::Style;
 use nscript_vm::Result;
 
 use crate::{
@@ -12,11 +14,15 @@ use crate::{
     buttons::{Button, Look},
     effect::{Effect, Running},
     engine::{ChoiceKind, Choices, TextWait, Wait, area_of},
-    images,
+    game::codec,
+    saving::{background_name, negative},
+    sounds::Sounds,
+    text::{hex, still},
 };
 
 /// The NScripter version that `getversion` gives, as in ONScripter.
 const VERSION: i32 = 296;
+const MAX_BARS: u32 = 100;
 const MAX_SPRITES: i32 = 1000;
 const MAX_EXTENDED_SPRITES: i32 = 256;
 
@@ -41,7 +47,6 @@ impl Engine {
     pub(crate) fn command(&mut self, name: &'static str, args: &[ArgValue]) -> Result<()> {
         let a = Args(args);
         match name {
-            "game" => {}
             "reset" => self.reset(),
             "caption" => self.requests.push(Request::Title(a.bytes(0).to_vec())),
             "effect" => {
@@ -73,14 +78,10 @@ impl Engine {
             "getcursor" => self.uses_cursor = true,
 
             "bg" => {
-                let name = match a.color(0) {
-                    Some([r, g, b]) => format!("#{r:02x}{g:02x}{b:02x}").into_bytes(),
-                    None => a.bytes(0).to_vec(),
-                };
+                let name = background_name(args.first());
                 self.portraits = [const { None }; 3];
                 self.update_portraits();
-                self.scene.background =
-                    images::load_background(&name, &mut self.vm, self.assets.as_mut());
+                self.set_background(&name);
                 self.effect_from(args.get(1));
             }
             "bgcopy" => {
@@ -122,11 +123,7 @@ impl Engine {
             }
             "monocro" => self.scene.monochrome = a.color(0),
             "nega" => {
-                self.scene.negative = match a.int(0) {
-                    1 => Some(Negative::BeforeMonochrome),
-                    2 => Some(Negative::AfterMonochrome),
-                    _ => None,
-                };
+                self.scene.negative = negative(a.int(0));
             }
 
             "lsp" | "lsph" => {
@@ -170,6 +167,38 @@ impl Engine {
                 for (_, sprite) in self.sprites_mut(false, a.int(0), a.int(0)) {
                     sprite.set_cell(a.int(1));
                 }
+            }
+            "bar" => {
+                let bar = Bar {
+                    value: a.int(1),
+                    x: a.int(2),
+                    y: a.int(3),
+                    width: a.int(4),
+                    height: a.int(5),
+                    max: a.int(6),
+                    color: a.color(7).unwrap_or_default(),
+                    ..Bar::default()
+                };
+                self.set_bar(a.int(0), bar);
+            }
+            "barclear" => {
+                self.scene.bars.clear();
+                self.saving.bars.clear();
+            }
+            "prnum" => {
+                let number = Number {
+                    value: a.int(1),
+                    x: a.int(2),
+                    y: a.int(3),
+                    font_size: [a.int(4), a.int(5)],
+                    color: a.color(6).unwrap_or_default(),
+                    ..Number::default()
+                };
+                self.set_number(a.int(0), number);
+            }
+            "prnumclear" => {
+                self.scene.numbers.clear();
+                self.saving.numbers.clear();
             }
             "allsphide" => self.scene.hide_sprites = true,
             "allspresume" => self.scene.hide_sprites = false,
@@ -222,9 +251,7 @@ impl Engine {
                 self.buttons.clear();
                 self.button_time = None;
                 if name == "btndef" && !a.is_word(0, b"clear") {
-                    let name = a.bytes(0);
-                    let image = images::load_image(name, &mut self.vm, self.assets.as_mut());
-                    self.button_image = image.map(|i| i.surface);
+                    self.set_button_image(a.bytes(0));
                 }
             }
             "btn" => self.add_image_button(a),
@@ -299,8 +326,11 @@ impl Engine {
             "skipoff" => self.skipping = false,
             "systemcall" => self.requests.push(Request::Menu(a.bytes(0).to_vec())),
 
-            _ if self.text_command(name, a)? => {}
+            "rmode" => self.menu_enabled = a.int(0) != 0,
+
+            _ if self.text_command(name, a)? || self.save_command(name, a)? => {}
             _ if is_sound(name) => {
+                self.sounds.follow(name, a);
                 let args = args.to_vec();
                 self.requests.push(Request::Sound {
                     command: name,
@@ -326,14 +356,20 @@ impl Engine {
         self.start_effect(&effect);
     }
 
-    /// Puts everything that is not a setting back to its start.
     fn reset(&mut self) {
-        self.scene.background =
-            Surface::new(self.screen.width(), self.screen.height(), 0xff00_0000);
+        self.clear_state();
+        self.redraw_all();
+    }
+
+    /// Puts everything that is not a setting back to its start, but does not show it yet.
+    pub(crate) fn clear_state(&mut self) {
+        self.set_background(b"black");
         self.scene.sprites.clear();
         self.scene.extended_sprites.clear();
         self.scene.bars.clear();
         self.scene.numbers.clear();
+        self.saving.bars.clear();
+        self.saving.numbers.clear();
         self.scene.negative = None;
         self.scene.monochrome = None;
         self.portraits = [const { None }; 3];
@@ -342,19 +378,63 @@ impl Engine {
         self.buttons.clear();
         self.button_image = None;
         self.choices = None;
-        self.hides_window = true;
+        self.window_hiding = 1;
         self.text_shown = false;
         self.skipping = false;
         self.reset_text();
-        self.requests.push(Request::Sound {
-            command: "stop",
-            args: Vec::new(),
-        });
-        self.redraw_all();
+        self.saving.pages.clear();
+        self.saving.page_is_new = true;
+        self.requests.extend(self.sounds.stop_requests());
+        self.sounds = Sounds::default();
+    }
+
+    pub(crate) fn set_bar(&mut self, number: i32, bar: Bar) {
+        let Some(key) = u32::try_from(number).ok().filter(|&n| n < MAX_BARS) else {
+            return;
+        };
+        let length = i64::from(bar.width) * i64::from(bar.value) / i64::from(bar.max.max(1));
+        let length = length.clamp(0, self.screen.width().into()) as u32;
+        let height = bar.height.clamp(0, self.screen.height() as i32) as u32;
+        let image = Surface::new(length, height, 0xff00_0000 | hex(bar.color));
+        let mut sprite = Sprite::from_premultiplied(image, still(1), self.now);
+        (sprite.x, sprite.y) = (bar.x, bar.y);
+        self.scene.bars.insert(key, sprite);
+        self.saving.bars.insert(key, bar);
+    }
+
+    pub(crate) fn set_number(&mut self, place: i32, number: Number) {
+        let Some(key) = u32::try_from(place).ok().filter(|&n| n < MAX_BARS) else {
+            return;
+        };
+        // Three full-width characters, with the last digits of a longer number left out.
+        let text: String = format!("{:>3}", number.value)
+            .chars()
+            .take(3)
+            .map(|c| match c {
+                ' ' => '\u{3000}',
+                '-' => '－',
+                digit => char::from_u32(digit as u32 + 0xfee0).unwrap_or(digit),
+            })
+            .collect();
+        let text = codec(self.vm.dialect().encoding)
+            .encode(&text)
+            .0
+            .into_owned();
+        let style = Style {
+            size: number.font_size,
+            space: [0, 0],
+            ..self.text.style().clone()
+        };
+        let image = (self.text).draw_sprite(&text, &style, &[hex(number.color)], true);
+        let mut sprite = Sprite::from_premultiplied(image, still(1), self.now);
+        (sprite.x, sprite.y) = (number.x, number.y);
+        self.scene.numbers.insert(key, sprite);
+        self.saving.numbers.insert(key, number);
     }
 
     fn load_portrait(&mut self, place: usize, name: &[u8]) {
         let sprite = self.load_image_string(name);
+        self.saving.names.portraits[place] = name.to_vec();
         self.portraits[place] = sprite.map(|mut sprite| {
             sprite.x = self.portrait_x[place] - sprite.width() as i32 / 2;
             sprite.y = self.underline - sprite.height() as i32;
@@ -374,6 +454,8 @@ impl Engine {
             (sprite.x, sprite.y, sprite.visible) = (a.int(2), a.int(3), visible);
             sprite.opacity = opacity(a.find_int(4));
             self.scene.sprites.insert(number as u32, sprite);
+            let names = &mut self.saving.names.sprites;
+            names.insert(number as u32, a.bytes(1).to_vec());
         }
     }
 
@@ -399,6 +481,8 @@ impl Engine {
                 },
             });
             self.scene.extended_sprites.insert(number as u32, sprite);
+            let names = &mut self.saving.names.extended_sprites;
+            names.insert(number as u32, a.bytes(1).to_vec());
         }
     }
 

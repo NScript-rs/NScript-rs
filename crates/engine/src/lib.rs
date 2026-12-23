@@ -21,8 +21,12 @@ mod engine;
 mod game;
 mod images;
 mod input;
+mod saving;
+mod sounds;
+mod storage;
 mod text;
 
 pub use assets::Assets;
 pub use engine::{Engine, Request, Waiting};
 pub use input::{Input, Key};
+pub use storage::{Folder, MemoryStorage, SaveTime, Storage};

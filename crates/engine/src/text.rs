@@ -29,9 +29,12 @@ pub(crate) struct TextCall {
 }
 
 /// The picture shown while a click is awaited.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 struct Cursor {
-    sprite: Sprite,
+    /// Empty for the default one.
+    name: Vec<u8>,
+    /// The outer `None` means that the image is not loaded yet.
+    sprite: Option<Option<Sprite>>,
     x: i32,
     y: i32,
     /// On the screen, instead of from the end of the text.
@@ -50,9 +53,9 @@ pub(crate) struct TextSettings {
     autoclick: Option<i32>,
     /// `selectcolor`, for a choice without and with the pointer on it.
     choice_colors: [u32; 2],
-    shade_distance: [i32; 2],
-    /// For `@` and for `\`. The outer `None` means that the default is not loaded yet.
-    cursors: [Option<Option<Cursor>>; 2],
+    pub shade_distance: [i32; 2],
+    /// For `@` and for `\`.
+    cursors: [Cursor; 2],
     /// `h_defwindow`: the arguments after the name.
     windows: HashMap<Vec<u8>, Vec<nscript_script::ArgValue>>,
     /// When the next character is due.
@@ -74,7 +77,7 @@ impl Default for TextSettings {
             autoclick: None,
             choice_colors: [0xaaaaaa, 0xffffff],
             shade_distance: [1, 1],
-            cursors: [None, None],
+            cursors: Default::default(),
             windows: HashMap::new(),
             next_character: 0,
             rushed: false,
@@ -84,18 +87,42 @@ impl Default for TextSettings {
     }
 }
 
+impl TextSettings {
+    pub fn save_cursors(&self) -> [nscript_saves::Cursor; 2] {
+        self.cursors.clone().map(|cursor| nscript_saves::Cursor {
+            image: cursor.name,
+            relative: (!cursor.absolute).into(),
+            x: cursor.x,
+            y: cursor.y,
+        })
+    }
+
+    pub fn load_cursors(&mut self, cursors: [nscript_saves::Cursor; 2]) {
+        self.cursors = cursors.map(|cursor| Cursor {
+            name: cursor.image,
+            sprite: None,
+            x: cursor.x,
+            y: cursor.y,
+            absolute: cursor.relative != 1,
+        });
+    }
+}
+
 pub(crate) fn new_window(vm: &Vm, font: Font) -> TextWindow {
     let layout = match vm.dialect().is_ponscripter() {
         true => Layout::Ponscripter,
         false => Layout::Grid,
     };
     let rules = Rules::new(vm.dialect().encoding, layout);
-    TextWindow::new(
-        vm.header().width,
-        vm.header().height,
-        Fonts::new(font),
-        rules,
-    )
+    let (width, height) = (vm.header().width, vm.header().height);
+    let mut window = TextWindow::new(width, height, Fonts::new(font), rules);
+    let style = Style {
+        x: 21,
+        bold: true,
+        ..Style::default()
+    };
+    window.set_style(style, None);
+    window
 }
 
 impl Engine {
@@ -135,7 +162,7 @@ impl Engine {
                     self.set_window(a, extent, [a.int(4); 2], 5, place);
                 }
             }
-            "erasetextwindow" => self.hides_window = a.int(0) != 0,
+            "erasetextwindow" => self.window_hiding = a.int(0),
             "texton" if !self.text_shown => self.show_window(true),
             "textoff" if self.text_shown => self.show_window(false),
             "texton" | "textoff" => {}
@@ -210,10 +237,12 @@ impl Engine {
             "rubyon" => {
                 let size = (a.len() >= 2).then(|| [a.int(0), a.int(1)]);
                 self.text.rules_mut().ruby = Some(size);
+                self.saving.ruby_font = a.bytes(2).to_vec();
             }
+            "lookbackflush" => self.saving.pages.clear(),
             "rubyoff" => self.text.rules_mut().ruby = None,
             "h_mapfont" => {
-                let font = self.assets.read(a.bytes(1)).and_then(Font::new);
+                let font = crate::Assets::read(&mut self.files, a.bytes(1)).and_then(Font::new);
                 if let (Some(font), Ok(number)) = (font, usize::try_from(a.int(0))) {
                     self.text.fonts_mut().map(number, font);
                 }
@@ -245,9 +274,13 @@ impl Engine {
             }
             "setcursor" | "abssetcursor" => {
                 let number = usize::from(a.int(0) != 0);
-                let absolute = name == "abssetcursor";
-                let cursor = self.load_cursor(a.bytes(1), a.int(2), a.int(3), absolute);
-                self.text_settings.cursors[number] = Some(cursor);
+                self.text_settings.cursors[number] = Cursor {
+                    name: a.bytes(1).to_vec(),
+                    sprite: None,
+                    x: a.int(2),
+                    y: a.int(3),
+                    absolute: name == "abssetcursor",
+                };
             }
             "strsp" | "strsph" => self.load_text_sprite(a, name == "strsp"),
             _ => return Ok(false),
@@ -278,6 +311,7 @@ impl Engine {
         self.text
             .set_style(style, u32::try_from(a.int(rest + 2)).ok());
         self.text.clear();
+        self.saving.pages.clear();
         let (x, y) = (place.int(0), place.int(1));
         match a.color(rest + 5) {
             Some(color) => {
@@ -293,7 +327,8 @@ impl Engine {
     }
 
     /// Without a place the new image takes that of the old one.
-    fn set_window_image(&mut self, name: &[u8], place: Option<(i32, i32)>) {
+    pub(crate) fn set_window_image(&mut self, name: &[u8], place: Option<(i32, i32)>) {
+        self.saving.names.window = name.to_vec();
         let old = match &self.window {
             Some(Window::Image(sprite)) => (sprite.x, sprite.y),
             Some(Window::Shade { area, .. }) => (area.x, area.y),
@@ -349,34 +384,27 @@ impl Engine {
         let image = self.text.draw_sprite(a.bytes(1), &style, &colors, false);
         let mut sprite = Sprite::from_premultiplied(image, still(colors.len()), self.now);
         (sprite.x, sprite.y, sprite.visible) = (a.int(2), a.int(3), visible);
-        self.scene.sprites.insert(a.int(0) as u32, sprite);
-    }
-
-    fn load_cursor(&mut self, name: &[u8], x: i32, y: i32, absolute: bool) -> Option<Cursor> {
-        let sprite = self.load_image_string(name)?;
-        Some(Cursor {
-            sprite,
-            x,
-            y,
-            absolute,
-        })
+        let number = a.int(0) as u32;
+        // As in ONScripter, a save does not keep it.
+        self.saving.names.sprites.remove(&number);
+        self.scene.sprites.insert(number, sprite);
     }
 
     /// The picture of the present wait for a click, at its place.
     pub(crate) fn click_cursor(&mut self) -> Option<Sprite> {
         let number = self.cursor_number()?;
-        if self.text_settings.cursors[number].is_none() {
-            let name: &[u8] = match number {
-                0 => b":l/3,160,2;cursor0.bmp",
-                _ => b":l/3,160,2;cursor1.bmp",
-            };
-            let cursor = self.load_cursor(name, 0, 0, false);
-            self.text_settings.cursors[number] = Some(cursor);
+        if self.text_settings.cursors[number].sprite.is_none() {
+            let mut name = self.text_settings.cursors[number].name.clone();
+            if name.is_empty() {
+                name = format!(":l/3,160,2;cursor{number}.bmp").into_bytes();
+            }
+            let sprite = self.load_image_string(&name);
+            self.text_settings.cursors[number].sprite = Some(sprite);
         }
         let end = self.text.cursor();
-        let cursor = self.text_settings.cursors[number].as_ref()?.as_ref()?;
+        let cursor = &self.text_settings.cursors[number];
         let start = if cursor.absolute { (0, 0) } else { end };
-        let mut sprite = cursor.sprite.clone();
+        let mut sprite = cursor.sprite.clone()??;
         sprite.x = start.0.saturating_add(cursor.x);
         sprite.y = start.1.saturating_add(cursor.y);
         self.text_settings.cursor_area = Some(area_of(&sprite));
@@ -396,8 +424,8 @@ impl Engine {
         let Some(number) = self.cursor_number() else {
             return;
         };
-        if let Some(Some(cursor)) = &mut self.text_settings.cursors[number]
-            && cursor.sprite.advance(now)
+        if let Some(Some(sprite)) = &mut self.text_settings.cursors[number].sprite
+            && sprite.advance(now)
             && let Some(area) = self.text_settings.cursor_area
         {
             self.redraw(area);
@@ -554,6 +582,7 @@ impl Engine {
 
     /// Clears the text and redraws the window.
     pub(crate) fn new_page(&mut self) {
+        self.keep_page();
         self.text.clear();
         self.redraw_all();
     }
@@ -594,7 +623,7 @@ impl Engine {
             name,
             &self.transparency,
             &mut self.vm,
-            self.assets.as_mut(),
+            &mut self.files,
             &mut self.text,
             self.now,
         )
@@ -602,11 +631,16 @@ impl Engine {
 }
 
 /// Cells that change only by command.
-fn still(cells: usize) -> Animation {
+pub(crate) fn still(cells: usize) -> Animation {
     Animation {
         durations: vec![0; cells],
         loop_mode: nscript_render::LoopMode::Manual,
     }
+}
+
+pub(crate) fn rgb_of(color: u32) -> [u8; 3] {
+    let [_, r, g, b] = color.to_be_bytes();
+    [r, g, b]
 }
 
 pub(crate) fn hex([r, g, b]: [u8; 3]) -> u32 {

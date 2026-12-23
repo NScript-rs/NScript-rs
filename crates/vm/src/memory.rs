@@ -34,6 +34,8 @@ pub struct Memory {
     numbers: BTreeMap<i32, Number>,
     strings: BTreeMap<i32, Vec<u8>>,
     arrays: BTreeMap<i32, Array>,
+    /// Keys of `arrays` in the order of their declarations.
+    array_order: Vec<i32>,
     num_aliases: HashMap<Vec<u8>, i32>,
     str_aliases: HashMap<Vec<u8>, Vec<u8>>,
     files: BTreeSet<Vec<u8>>,
@@ -124,10 +126,12 @@ impl Memory {
             dims.push(dim);
         }
         self.arrays.remove(&n);
+        self.array_order.retain(|&other| other != n);
         let used: usize = self.arrays.values().map(|a| a.data.len()).sum();
         if size > MAX_ELEMENTS - used {
             return Err(too_large);
         }
+        self.array_order.push(n);
         self.arrays.insert(
             n,
             Array {
@@ -136,6 +140,30 @@ impl Memory {
             },
         );
         Ok(())
+    }
+
+    /// All elements of all arrays, in the order of their declarations.
+    pub fn array_elements(&self) -> impl Iterator<Item = i32> {
+        let arrays = self.array_order.iter().filter_map(|n| self.arrays.get(n));
+        arrays.flat_map(|array| array.data.iter().copied())
+    }
+
+    /// Sets the elements that [`Memory::array_elements`] gives. Missing ones become 0.
+    pub fn set_array_elements(&mut self, elements: &[i32]) {
+        let mut elements = elements.iter().copied();
+        for n in &self.array_order {
+            if let Some(array) = self.arrays.get_mut(n) {
+                array.data.fill_with(|| elements.next().unwrap_or(0));
+            }
+        }
+    }
+
+    pub fn logged_files(&self) -> impl Iterator<Item = &[u8]> {
+        self.files.iter().map(Vec::as_slice)
+    }
+
+    pub fn logged_labels(&self) -> impl Iterator<Item = &[u8]> {
+        self.labels.iter().map(Vec::as_slice)
     }
 
     /// Defines a number alias. The first definition of a name wins, as in ONScripter.

@@ -5,7 +5,11 @@
 #[path = "../../text/tests/font/mod.rs"]
 mod font;
 
-use nscript_engine::{Assets, Engine, Input, Key, Request, Waiting};
+use std::{cell::RefCell, io, rc::Rc};
+
+use nscript_engine::{
+    Assets, Engine, Input, Key, MemoryStorage, Request, SaveTime, Storage, Waiting,
+};
 use nscript_script::{Dialect, Encoding, Env};
 use nscript_vm::Vm;
 
@@ -17,6 +21,22 @@ impl Assets for NoFiles {
     }
 }
 
+/// Storage that several games can use.
+#[derive(Clone, Default)]
+struct Shared(Rc<RefCell<MemoryStorage>>);
+
+impl Storage for Shared {
+    fn read(&mut self, name: &[u8]) -> Option<Vec<u8>> {
+        self.0.borrow_mut().read(name)
+    }
+    fn write(&mut self, name: &[u8], data: &[u8]) -> io::Result<()> {
+        self.0.borrow_mut().write(name, data)
+    }
+    fn saved_at(&mut self, name: &[u8]) -> Option<SaveTime> {
+        self.0.borrow_mut().saved_at(name)
+    }
+}
+
 struct Game {
     engine: Engine,
     now: u64,
@@ -25,15 +45,18 @@ struct Game {
 impl Game {
     /// A game of 640 by 480 with these definitions and this body. Its text appears at once.
     fn new(definitions: &str, body: &str) -> Self {
+        Self::with_storage(definitions, body, Shared::default())
+    }
+
+    fn with_storage(definitions: &str, body: &str, storage: Shared) -> Self {
         let script = format!(
             "*define\neffectblank 0\ndefaultspeed 0,0,0\n{definitions}\ngame\n{body}\nend\n"
         );
         let dialect = Dialect::onscripter(Encoding::Utf8);
         let vm = Vm::new(script.into_bytes(), dialect, 1).unwrap();
-        let mut game = Self {
-            engine: Engine::new(vm, Box::new(NoFiles), font::font()),
-            now: 1000,
-        };
+        let mut engine = Engine::new(vm, Box::new(NoFiles), font::font());
+        engine.set_storage(Box::new(storage));
+        let mut game = Self { engine, now: 1000 };
         game.after(0);
         game
     }
@@ -331,4 +354,122 @@ fn text_as_a_sprite() {
     );
     game.click();
     assert_eq!(game.pixel(35, 35), 0x0000ff);
+}
+
+#[test]
+fn a_loaded_game_goes_on_at_the_start_of_the_page() {
+    let definitions = "dim ?3[1][2]\nselectcolor #00ff00,#ff0000";
+    let body = format!(
+        "*start\r\n{WINDOW}\ntextspeed 0\ntextcolor #ff0000\r\n\
+         bg #0000ff,1\nlsp 5,\">10,10,#00ff00\",300,300,128\nlsph 6,\">9,9,#ffffff\",1,2\n\
+         lsp2 7,\">20,20,#ffffff\",400,400,50,50,0\nbgm \"a.ogg\"\nwave \"b.wav\"\n\
+         for %5=1 to 3:gosub *page:next\nend\n\
+         *page\r\nmov ?3[1][2],%5*10:mov $4,\"x\":stralias dummy,\"\"\n\
+         あ@\nい\\\ninc %6\nreturn"
+    )
+    .replace(":stralias dummy,\"\"", "");
+    let storage = Shared::default();
+    let mut game = Game::with_storage(definitions, &body, storage.clone());
+    // To the middle of the second page.
+    for _ in 0..3 {
+        assert_eq!(game.click(), Waiting::Click);
+    }
+    assert_eq!((game.int(5), game.int(6)), (2, 1));
+    assert!(game.engine.save_game(1, Some(b"title")));
+
+    let mut loaded = Game::with_storage(definitions, &body, storage);
+    assert!(!loaded.engine.load_game(2).unwrap());
+    loaded.engine.take_requests();
+    assert!(loaded.engine.load_game(1).unwrap());
+    let sounds: Vec<_> = loaded.engine.take_requests();
+    assert!(matches!(
+        &sounds[..],
+        [
+            Request::Sound {
+                command: "stop",
+                ..
+            },
+            Request::Sound {
+                command: "loopbgmstop",
+                ..
+            },
+            Request::Sound { command: "bgm", .. },
+        ]
+    ));
+    loaded.after(0);
+    assert_eq!((loaded.int(5), loaded.int(6)), (2, 1));
+    let places = [
+        (5, 5),
+        (15, 5),
+        (5, 17),
+        (305, 305),
+        (400, 400),
+        (3, 3),
+        (639, 479),
+    ];
+    let pixels = places.map(|(x, y)| loaded.pixel(x, y));
+    assert_eq!(pixels[..3], [0xff0000, 0x0000ff, 0x0000ff], "one letter");
+    assert_eq!(pixels[4..], [0xffffff, 0xff0000, 0x0000ff]);
+    let mixed = pixels[3];
+    assert!(
+        mixed & 0xff > 0x70 && mixed >> 8 & 0xff > 0x70,
+        "{mixed:06x}"
+    );
+    let memory = loaded.engine.vm().memory();
+    assert_eq!(
+        (memory.array(3, &[1, 2]), memory.str(4)),
+        (Some(20), &b"x"[..])
+    );
+    // The loop and the call go on: two waits in each of the pages 2 and 3.
+    for _ in 0..3 {
+        assert_eq!(loaded.click(), Waiting::Click);
+    }
+    assert_eq!(loaded.click(), Waiting::Ended);
+    assert_eq!((loaded.int(5), loaded.int(6)), (4, 3));
+}
+
+#[test]
+fn save_commands() {
+    let definitions = "globalon\nloadgosub *loaded\nsavedir \"s\"";
+    let body = "*loaded\nmov %9,1:return\n\
+                *start\nif %200>0 goto *second\n\
+                savefileexist %0,3\nmov %1,5\nmov %200,7\nmov $201,\"g\"\nsavepoint\nmov %1,6\n\
+                savegame2 3,\"name\"\nsavefileexist %2,3\ngetsavestr $3,3\n\
+                if %9=0 loadgame 3\nend\n*second\nmov %1,%200\nend";
+    let storage = Shared::default();
+    let mut game = Game::with_storage(definitions, body, storage.clone());
+    assert_eq!(game.after(0), Waiting::Ended);
+    // `savegame2` is still there after loading, so it runs twice.
+    let ints = [0, 1, 2, 9].map(|n| game.int(n));
+    assert_eq!(ints, [0, 6, 1, 1]);
+    assert_eq!(game.engine.vm().memory().str(3), b"name");
+    let mut storage = storage;
+    assert!(storage.read(b"s\\save3.dat").is_some());
+
+    let game = Game::with_storage(definitions, body, storage);
+    assert_eq!(game.int(1), 7, "global variables stay");
+    assert_eq!(game.engine.vm().memory().str(201), b"g");
+}
+
+#[test]
+fn a_save_from_another_script_is_refused() {
+    let storage = Shared::default();
+    let long = "*start\n".to_owned() + &"mov %0,1\n".repeat(50) + "あ\\";
+    let mut game = Game::with_storage("", &long, storage.clone());
+    assert!(game.engine.save_game(1, None));
+    let mut other = Game::with_storage("", "*start\nmov %1,3\nclick", storage);
+    assert!(other.engine.load_game(1).is_err());
+    assert_eq!((other.int(1), other.after(0)), (3, Waiting::Click));
+}
+
+#[test]
+fn screenshots() {
+    let body = "*start\nbg #ff0000,1\nlsp 1,\">320,480,#0000ff\",0,0\nprint 1\n\
+                getscreenshot 5,3\ncsp 1\nsavescreenshot \"pic\\a.bmp\"\n\
+                lsp 2,\":c;pic\\a.bmp\",100,100\nprint 1\nclick";
+    let game = Game::new("", body);
+    let pixels = [100, 101, 103, 104, 105].map(|x| game.pixel(x, 102));
+    assert_eq!(pixels, [0x0000ff, 0x0000ff, 0xff0000, 0xff0000, 0xff0000]);
+    let middle = game.pixel(102, 100);
+    assert!(middle & 0xff > 0x70 && middle >> 16 > 0x70, "{middle:06x}");
 }

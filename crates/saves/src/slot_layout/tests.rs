@@ -214,3 +214,18 @@ fn a_new_slot_has_what_onscripter_writes() {
     let export = Slot::new(&Limits::default(), Format::ONSCRIPTER).write(Format::ONSCRIPTER, None);
     assert_eq!(export[5..], data);
 }
+
+#[test]
+fn text_color_order_depends_on_the_engine() {
+    let limits = Limits::default();
+    for (first, stored) in [(0, [1, 3, 2]), (1, [1, 2, 3])] {
+        let mut slot = Slot::new(&limits, Format::ORIGINAL);
+        slot.unknown.before_button_image[0] = first;
+        slot.text_color = [1, 2, 3];
+        let data = slot.write(Format::ORIGINAL, None);
+        // After revision, bold, shadow, an unknown one and `rmode`.
+        let ints = data[20..32].chunks_exact(4).map(|b| b[0]);
+        assert!(ints.eq(stored), "{first}");
+        assert_eq!(Slot::read(&data, &limits).unwrap().0, slot);
+    }
+}
