@@ -164,7 +164,10 @@ fn plug_in_effects() {
     game.after(500);
     let colors: std::collections::BTreeSet<_> = game.engine.screen().pixels().iter().collect();
     // The waves leave black gaps, which a crossfade does not.
-    assert!(colors.contains(&0xff000000) && colors.len() > 1, "{colors:x?}");
+    assert!(
+        colors.contains(&0xff000000) && colors.len() > 1,
+        "{colors:x?}"
+    );
     assert_eq!(game.after(500), Waiting::Click);
     assert_eq!(game.pixel(0, 0), 0x0000ff);
 }
