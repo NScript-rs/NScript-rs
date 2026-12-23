@@ -142,6 +142,16 @@ impl Expander<'_> {
     }
 
     fn variable(&mut self, memory: &Memory) -> Result<()> {
+        // Question marks that name no element of an array are text. A translation of
+        // Tsukihime has "????" in a sentence.
+        if self.peek() == Some(b'?') {
+            let name = |b: &&u8| b.is_ascii_alphanumeric() || b"?%_ \t".contains(b);
+            let after = self.text[self.pos..].iter().find(|b| !name(b));
+            if after != Some(&b'[') {
+                self.copy(b'?');
+                return Ok(());
+            }
+        }
         let mut reader = Reader::new(self.text, self.dialect, self.pos);
         match reader.read_inline_var(memory)? {
             Some(var) => {
@@ -255,6 +265,7 @@ mod tests {
             ("^%0^%0", "^%0^－１２"),
             // Engines take a bare `%` as `%0`.
             ("100%", "100－１２"),
+            ("あ????い", "あ????い"),
         ] {
             check(ons, TextMode::Plain, source, expected);
         }
