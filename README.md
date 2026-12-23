@@ -4,15 +4,16 @@ A new engine, written in Rust, for running NScripter and ONScripter games. The a
 support the features of the original NScripter and of the relevant ONScripter branches,
 with each variant handled as a profile over one shared core.
 
-**Status:** early. Only the file format layer is being built. It cannot run games yet.
+**Status:** early. The file format and script reading layers are being built. It cannot run games yet.
 
 ## Layout
 
 | Crate | Purpose |
 | --- | --- |
 | `crates/formats` | Script files, archives and compression. No game logic. |
+| `crates/script` | Startup settings, labels, tokens, arguments and the command table. |
 
-Planned: `script` (lexer and parser), `profile`, `vm`, `render`, `audio`, `plugins` and the
+Planned: `profile`, `vm`, `render`, `audio`, `plugins` and the
 host applications. Every directory under `crates/` joins the workspace automatically.
 
 ## Working on it
