@@ -21,6 +21,9 @@ pub(crate) struct Skips {
     /// `linepage`: a page ends with each line. With `linepage2` it does so when only this many
     /// lines are left, and the others end in a wait for a click.
     page_for_line: Option<i32>,
+    /// Line of the last wait for a button that skipping could have passed, if no text came after
+    /// it.
+    pub passed_wait: Option<usize>,
     trap: Trap,
 }
 
@@ -31,6 +34,7 @@ impl Default for Skips {
             stops_at_new: true,
             to_page_end: false,
             page_for_line: None,
+            passed_wait: None,
             trap: Trap::default(),
         }
     }

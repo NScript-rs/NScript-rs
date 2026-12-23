@@ -569,6 +569,7 @@ impl Engine {
             Step::Drawn { wait } => {
                 self.mark_text(before);
                 self.text_settings.characters += 1;
+                self.skips.passed_wait = None;
                 if !self.is_skipping() && !self.text_settings.rushed && !self.skips.to_page_end {
                     self.wait_for_character(wait);
                 }

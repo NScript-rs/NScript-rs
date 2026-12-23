@@ -207,3 +207,22 @@ fn lines_can_be_pages() {
     game.input(Input::Click);
     assert_eq!((game.engine.waiting(), game.int(0)), (Waiting::Click, 1));
 }
+
+#[test]
+fn a_roll_of_names() {
+    let body = "*start\nbg #00ff00,1\nbtndef \"two.bmp\"\n\
+                endroll 3,3,1,1,0,-1,1,1,1,100,1\nmov %0,1\nclick";
+    let mut game = Game::new("", body);
+    assert_eq!((game.pixel(3, 3), game.pixel(4, 3)), (0xff0000, 0xff00));
+    assert_eq!((game.after(19), game.int(0)), (Waiting::Time, 0));
+    assert_eq!((game.after(1), game.int(0)), (Waiting::Click, 1));
+}
+
+#[test]
+fn skipping_stops_at_a_choice_that_asks_again() {
+    let body = "*start\nclick\n*ask\ninc %1\ntextbtnwait %0\nif %0=0 goto *ask\nclick";
+    let mut game = Game::new("", body);
+    let waiting = game.input(Input::Skip(true));
+    assert!(matches!(waiting, Waiting::Button(_)));
+    assert_eq!(game.int(1), 2);
+}

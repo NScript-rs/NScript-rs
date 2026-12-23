@@ -579,15 +579,11 @@ impl Reader<'_> {
     /// that fit. Arguments that are left out do not appear in the result. The result
     /// is `None` for a shape without forms, and then nothing is read.
     ///
-    /// ONScripter accepts a missing comma between two arguments, so its dialects get a second
-    /// try without that rule, which must use up the whole command. It is still stricter than
+    /// The engines accept a missing comma between two arguments, so there is a second try
+    /// without that rule, which must use up the whole command. It is still stricter than
     /// the engines, which often accept a missing argument too.
     pub fn read_args(&mut self, shape: &Shape, env: &dyn Env) -> Result<Option<Vec<ArgValue>>> {
-        let passes: &[Pass] = match self.dialect.is_ponscripter() {
-            true => &[Pass::Strict],
-            false => &[Pass::Strict, Pass::Lax],
-        };
-        self.read_forms(shape, env, passes)
+        self.read_forms(shape, env, &[Pass::Strict, Pass::Lax])
     }
 
     /// Like [`Self::read_args`] for a command that ends too early: gives the arguments that are
@@ -1121,10 +1117,11 @@ mod tests {
     }
 
     #[test]
-    fn ponscripter_needs_commas() {
-        let mut r = Reader::new(b"1 2", Dialect::ponscripter(Encoding::Utf8), 0);
-        let shape = "int,int".parse().unwrap();
-        assert!(r.read_args(&shape, &TestEnv::new()).is_err());
+    fn ponscripter_accepts_missing_commas() {
+        let mut r = Reader::new(b"1\"x\",2", Dialect::ponscripter(Encoding::Utf8), 0);
+        let shape = "int,str,int".parse().unwrap();
+        let values = r.read_args(&shape, &TestEnv::new()).unwrap();
+        assert_eq!(values.map(|v| v.len()), Some(3));
     }
 
     #[test]

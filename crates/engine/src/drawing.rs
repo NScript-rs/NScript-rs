@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use nscript_render::{Affine, BlendMode, Rect, Snow, Sprite, Surface, rgb};
 use nscript_vm::Result;
 
-use crate::{Engine, args::Args, images, text::still};
+use crate::{Engine, args::Args, engine::Wait, images, text::still};
 
 const BLACK: u32 = rgb(0, 0, 0);
 
@@ -36,6 +36,7 @@ impl Engine {
                     stretch(&mut self.screen, image, numbers);
                 }
             }
+            "endroll" => self.start_roll(a),
             // The picture on the screen is already the one that later commands start from.
             "ofscpy" => self.drawing.back = None,
             "drawclear" => self.back().fill_all(BLACK),
@@ -214,6 +215,59 @@ fn from_matrix([a, b, c, d]: [i32; 4]) -> Affine {
         scale_y: scale_y.round() as i32,
         rotation: (-c).atan2(a).to_degrees().round() as i32,
         blend: BlendMode::Normal,
+    }
+}
+
+/// `endroll`: a part of the button image that moves down, so that the picture moves up.
+pub(crate) struct Roll {
+    start: u64,
+    /// Place and size on the screen, then the first place in the image.
+    numbers: [i32; 6],
+    step: i32,
+    /// Tenths of a millisecond.
+    interval: u64,
+    last: u64,
+    pub next: u64,
+}
+
+impl Engine {
+    fn start_roll(&mut self, a: Args<'_>) {
+        let step = a.int(8);
+        let is_scaled = (a.int(2), a.int(3)) != (a.int(6), a.int(7));
+        // Ponscripter's form with a change of size is not used by any known game.
+        if self.button_image.is_none() || step < 1 || is_scaled {
+            return;
+        }
+        self.wait = Wait::Roll(Roll {
+            start: self.now,
+            numbers: [0, 1, 2, 3, 4, 5].map(|i| a.int(i)),
+            step,
+            interval: a.int(9).max(0) as u64 * step as u64,
+            last: (a.int(10) / step).max(0) as u64,
+            next: self.now,
+        });
+    }
+
+    pub(crate) fn advance_roll(&mut self) {
+        let is_skipping = self.is_skipping();
+        let Wait::Roll(roll) = &mut self.wait else {
+            return;
+        };
+        let elapsed = (self.now - roll.start) * 10;
+        let index = elapsed.checked_div(roll.interval).unwrap_or(u64::MAX);
+        if index > roll.last || is_skipping {
+            self.wait = Wait::Nothing;
+            return;
+        }
+        roll.next = roll.start + ((index + 1) * roll.interval).div_ceil(10);
+        let [x, y, w, h, from_x, from_y] = roll.numbers;
+        // The first picture is already one step down.
+        let moved = (index as i32 + 1).saturating_mul(roll.step);
+        if let Some(image) = &self.button_image {
+            let part = Rect::new(from_x, from_y.saturating_add(moved), w, h);
+            let clip = self.screen.rect();
+            self.screen.copy_from(image, part, x, y, clip);
+        }
     }
 }
 

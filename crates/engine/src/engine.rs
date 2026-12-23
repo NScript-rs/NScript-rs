@@ -13,7 +13,7 @@ use nscript_vm::{Error, Event, Result, Vm};
 use crate::{
     Assets, Input, Key, Storage,
     buttons::{Buttons, Control, Look, parse_control},
-    drawing::Drawing,
+    drawing::{Drawing, Roll},
     effect::{Effect, Effects, Running},
     extras::Extras,
     images,
@@ -100,6 +100,7 @@ pub(crate) enum Wait {
     },
     Choice,
     Movie(Box<Playing>),
+    Roll(Roll),
     /// A page of the menu is open.
     Menu,
     Ended,
@@ -202,6 +203,9 @@ pub struct Engine {
     pub(crate) result: i32,
     pub(crate) skipping: bool,
     pub(crate) control_held: bool,
+    draws: bool,
+    /// Where in the script text was shown. Only kept while the engine does not draw.
+    shown_texts: Vec<usize>,
     random: u32,
     pub(crate) lua: LuaSide,
 }
@@ -273,6 +277,8 @@ impl Engine {
             result: 0,
             skipping: false,
             control_held: false,
+            draws: true,
+            shown_texts: Vec::new(),
             random: 0x2545_f491,
             lua: LuaSide::default(),
         }
@@ -281,6 +287,18 @@ impl Engine {
     /// Sets where the game keeps the files that it writes, before it runs.
     pub fn set_storage(&mut self, storage: Box<dyn Storage>) {
         self.files.storage = storage;
+    }
+
+    /// Whether [`Self::screen`] follows the game. Without it a game runs much faster and its
+    /// effects take no time, for tools that only test scripts.
+    pub fn set_drawing(&mut self, draws: bool) {
+        self.draws = draws;
+        self.redraw_all();
+    }
+
+    /// The byte positions in the script of all text since the last call, while drawing is off.
+    pub fn take_texts(&mut self) -> Vec<usize> {
+        std::mem::take(&mut self.shown_texts)
     }
 
     /// The picture to show.
@@ -317,6 +335,7 @@ impl Engine {
                 click_ends: false, ..
             } => Waiting::Time,
             Wait::Movie(playing) if !playing.click_ends => Waiting::Time,
+            Wait::Roll(_) => Waiting::Time,
             Wait::Pause { .. } | Wait::TextClick { .. } | Wait::Movie(_) => Waiting::Click,
             Wait::Menu if self.buttons.list.is_empty() => Waiting::Click,
             Wait::Button { .. } | Wait::Choice | Wait::Menu => Waiting::Button(
@@ -338,6 +357,7 @@ impl Engine {
             Wait::Pause { until, .. } | Wait::TextClick { until, .. } => *until,
             Wait::Character { until } => Some(*until),
             Wait::Movie(playing) => return Some(playing.next),
+            Wait::Roll(roll) => return Some(roll.next),
             Wait::Button { deadline, .. } => *deadline,
             Wait::Choice | Wait::Menu => None,
         };
@@ -461,6 +481,9 @@ impl Engine {
             }
             Event::Text { mut text, mode } => {
                 self.extras.page_has_text = true;
+                if !self.draws {
+                    self.shown_texts.push(self.vm.text_offset());
+                }
                 self.note_text(&mut text);
                 self.feed_text(text, mode);
             }
@@ -503,6 +526,7 @@ impl Engine {
     /// Ends the present wait if its time has come.
     fn advance_wait(&mut self) {
         self.advance_movie();
+        self.advance_roll();
         match &mut self.wait {
             Wait::Effect(running) => {
                 let random = &mut self.random;
@@ -550,7 +574,7 @@ impl Engine {
 
     fn advance_animations(&mut self) {
         // As in ONScripter, nothing moves while an effect runs.
-        if matches!(self.wait, Wait::Effect(_) | Wait::Movie(_)) {
+        if matches!(self.wait, Wait::Effect(_) | Wait::Movie(_) | Wait::Roll(_)) {
             return;
         }
         let now = self.now;
@@ -574,6 +598,9 @@ impl Engine {
 
     /// Copies part of the scene to the screen.
     pub(crate) fn redraw(&mut self, area: Rect) {
+        if !self.draws {
+            return;
+        }
         self.compose();
         self.scene.draw(&mut self.screen, area);
     }
@@ -641,6 +668,10 @@ impl Engine {
             // Nothing is shown until a later command.
             return;
         }
+        if !self.draws {
+            self.wait = Wait::Nothing;
+            return;
+        }
         self.compose();
         let mut to = self.screen.clone();
         self.scene.draw(&mut to, self.screen.rect());
@@ -649,6 +680,10 @@ impl Engine {
 
     /// Changes the screen to a picture.
     pub(crate) fn start_effect_to(&mut self, effect: &Effect, to: Surface) {
+        if !self.draws {
+            self.wait = Wait::Nothing;
+            return;
+        }
         let (number, duration) = self.shorten(effect);
         let from = self.screen.clone();
         let mask = effect.mask.as_ref().filter(|_| matches!(number, 15 | 18));

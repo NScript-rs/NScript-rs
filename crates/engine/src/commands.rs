@@ -639,7 +639,12 @@ impl Engine {
         let any_click = command == "textbtnwait";
         let skips_wait = self.skips.to_page_end && self.text_wait == TextWait::Click;
         let all_keys = command == "bexec";
-        if (any_click || all_keys) && (self.is_skipping() || skips_wait) {
+        // Some scripts wait again and again until the answer is a choice, such as 缘之空. They
+        // would never end while the player skips, so the second time is a real wait.
+        let place = Some(self.vm.line());
+        let is_again = self.skips.passed_wait == place;
+        self.skips.passed_wait = place;
+        if (any_click || all_keys) && !is_again && (self.is_skipping() || skips_wait) {
             let by_key = self.control_held && !self.skipping;
             self.extras.set_key(if by_key { b"CTRL" } else { b"SKIP" });
             return self.store_button(&targets, if all_keys { -1 } else { 0 }, all_keys);

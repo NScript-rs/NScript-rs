@@ -2,13 +2,14 @@
 
 //! Plays as much of a game as it can by itself, fast, to find script errors.
 //!
-//! `cargo run --release -p nscript-engine --example explore -- <game directory> <output directory> <font file> [seconds]`
+//! `cargo run --release -p nscript-engine --example explore -- <game directory> <output directory> <font file> [seconds] [buttons]`
 //!
 //! It holds down the skip key and tries the buttons and choices that led to new text before.
 //! When the game ends, or nothing new comes for long, it starts again with the saves and the
 //! global variables of the last time. It stops after the given time, 10 minutes if left out,
 //! or when several starts in a row show nothing new. It saves a picture at every 200th new
-//! text and prints each error once.
+//! text and prints each error once. `buttons` are the numbers of the buttons that lead past the
+//! title, with commas between them.
 
 use std::{
     cell::RefCell,
@@ -88,15 +89,13 @@ struct Notes {
 }
 
 impl Notes {
-    /// Text at this place of the script was shown. Returns whether that was new.
-    fn text(&mut self, offset: usize) -> bool {
-        let is_new = self.seen.insert(offset);
-        if is_new {
+    /// Text at this place of the script was shown.
+    fn text(&mut self, offset: usize) {
+        if self.seen.insert(offset) {
             for button in &self.recent {
                 self.buttons.entry(*button).or_default().gain += 1.0;
             }
         }
-        is_new
     }
 
     /// Chooses the most promising button. 0 is a click beside all of them.
@@ -132,10 +131,14 @@ fn main() -> Result<(), Box<dyn Error>> {
     let args: Vec<_> = env::args().skip(1).collect();
     let [root, out, font, rest @ ..] = args.as_slice() else {
         return Err(
-            "usage: explore <game directory> <output directory> <font file> [seconds]".into(),
+            "usage: explore <game directory> <output directory> <font file> [seconds] [buttons]"
+                .into(),
         );
     };
     let seconds = rest.first().map_or(Ok(600), |s| s.parse())?;
+    let buttons = rest.get(1).map_or("", String::as_str).split(',');
+    let buttons = buttons.filter(|b| !b.is_empty()).map(str::parse);
+    let buttons: Vec<i32> = buttons.collect::<Result<_, _>>()?;
     let end = Instant::now() + Duration::from_secs(seconds);
     let font = fs::read(font)?;
     let storage = Shared::default();
@@ -148,7 +151,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             Font::new(font.clone()).into_iter().collect()
         })?;
         engine.set_storage(Box::new(storage.clone()));
-        let reason = play(&mut engine, &mut notes, out.as_ref(), end)?;
+        let reason = play(&mut engine, &mut notes, &buttons, out.as_ref(), end)?;
         let found = notes.seen.len() - before;
         if reason == THE_END
             && let Some(button) = notes.recent.back()
@@ -177,13 +180,16 @@ fn main() -> Result<(), Box<dyn Error>> {
 fn play(
     engine: &mut Engine,
     notes: &mut Notes,
+    first: &[i32],
     out: &Path,
     end: Instant,
 ) -> Result<&'static str, Box<dyn Error>> {
     let mut now = 0;
+    let mut first = first.iter();
     let mut idle = 0;
     let mut texts = HashSet::new();
     engine.input(Input::Skip(true));
+    engine.set_drawing(false);
     while Instant::now() < end {
         if let Err(e) = engine.update(now) {
             let problem = format!("line {}: {e}", engine.vm().line());
@@ -195,13 +201,18 @@ fn play(
                 *notes.problems.entry(text).or_default() += 1;
             }
         }
-        let offset = engine.vm().text_offset();
-        if texts.insert(offset) {
-            idle = 0;
+        let old_pictures = notes.seen.len() / PICTURE_EVERY;
+        for offset in engine.take_texts() {
+            if texts.insert(offset) {
+                idle = 0;
+            }
+            notes.text(offset);
         }
-        if notes.text(offset) && notes.seen.len().is_multiple_of(PICTURE_EVERY) {
+        if notes.seen.len() / PICTURE_EVERY > old_pictures {
             let name = format!("{:06}-line{}.png", notes.seen.len(), engine.vm().line());
+            engine.set_drawing(true);
             save(engine.screen(), &out.join(name))?;
+            engine.set_drawing(false);
         }
         if idle > MAX_IDLE {
             return Ok("nothing new");
@@ -224,7 +235,10 @@ fn play(
             Waiting::Button(buttons) => {
                 idle += 1;
                 let numbers = buttons.iter().map(|(number, _)| *number);
-                let number = notes.choose(engine.vm().line(), numbers);
+                let number = match first.next() {
+                    Some(number) => *number,
+                    None => notes.choose(engine.vm().line(), numbers),
+                };
                 let area = buttons.iter().find(|(n, _)| *n == number);
                 let (x, y) = area.map_or((-1, -1), |(_, a)| (a.x + a.w / 2, a.y + a.h / 2));
                 engine.input(Input::Move { x, y });
