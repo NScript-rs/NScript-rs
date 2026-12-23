@@ -73,6 +73,7 @@ impl Random {
             Sprite::new(image, &Transparency::Alpha, None, animation, 0).unwrap()
         };
         s.set_cell(self.range(0, 3));
+        s.blend = self.pick(&[BlendMode::Normal, BlendMode::Add, BlendMode::Subtract]);
         s.opacity = self.pick(&[0, 1, 127, 254, 255, 255]);
         (s.x, s.y) = (self.range(-60, 150), self.range(-60, 110));
         if self.next().is_multiple_of(16) {

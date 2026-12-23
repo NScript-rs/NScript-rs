@@ -2,8 +2,8 @@
 // Ported from ONScripter (ONScripter_image.cpp), Copyright (c) 2001-2023 Ogapee. All rights
 // reserved.
 
-use crate::{Canvas, Filter, Rect, Sprite, Surface, rgb};
-use std::collections::BTreeMap;
+use crate::{Canvas, Filter, Rect, Snow, Sprite, Surface, rgb};
+use std::{collections::BTreeMap, ops::RangeBounds};
 
 /// When the `nega` command inverts colours, relative to `monocro`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -19,6 +19,11 @@ pub struct Scene {
     pub background: Surface,
     /// `lsp` sprites.
     pub sprites: BTreeMap<u32, Sprite>,
+    /// `setlayer` effects by layer number. One is drawn only where `layer_sprites` puts it.
+    pub layers: BTreeMap<u32, Snow>,
+    /// Visible `lsp` sprites showing a layer (the image string `*0` is layer 0), as sprite
+    /// number to layer number. The layer covers the screen at that number among `sprites`.
+    pub layer_sprites: BTreeMap<u32, u32>,
     /// `lsp2` sprites.
     pub extended_sprites: BTreeMap<u32, Sprite>,
     /// Standing portraits from back to front.
@@ -62,6 +67,8 @@ impl Scene {
         Self {
             background: Surface::new(width, height, rgb(0, 0, 0)),
             sprites: BTreeMap::new(),
+            layers: BTreeMap::new(),
+            layer_sprites: BTreeMap::new(),
             extended_sprites: BTreeMap::new(),
             portraits: Vec::new(),
             portrait_depth: DEFAULT_PORTRAIT_DEPTH,
@@ -86,10 +93,8 @@ impl Scene {
         target.put(&self.background, clip, clip.x, clip.y, clip);
 
         let depth = self.portrait_depth;
-        let behind = self.sprites.range(depth.saturating_add(1)..);
-        let in_front = self.sprites.range(..=depth);
         if !self.hide_sprites {
-            draw_all(behind.rev(), target, clip);
+            self.draw_numbered(target, clip, depth.saturating_add(1)..);
             // `allsphide` hides the portraits too.
             for portrait in self.portraits.iter().filter(|p| p.visible) {
                 target.draw_sprite(portrait, clip);
@@ -101,7 +106,7 @@ impl Scene {
             self.draw_window(target, clip);
         }
         if !self.hide_sprites {
-            draw_all(in_front.rev(), target, clip);
+            self.draw_numbered(target, clip, ..=depth);
         }
         if !self.window_behind_sprites {
             self.draw_extended(target, clip);
@@ -114,6 +119,32 @@ impl Scene {
         }
         for overlay in self.overlays.iter().filter(|o| o.visible) {
             target.draw_sprite(overlay, clip);
+        }
+    }
+
+    /// Draws the sprites and layers with numbers in `range`, the highest number first.
+    fn draw_numbered<C: Canvas>(
+        &self,
+        target: &mut C,
+        clip: Rect,
+        range: impl RangeBounds<u32> + Clone,
+    ) {
+        let draw_layer = |target: &mut C, number: &u32| {
+            if let Some(layer) = self.layers.get(number) {
+                layer.draw(target, clip);
+            }
+        };
+        let mut layers = self.layer_sprites.range(range.clone()).rev().peekable();
+        for (&number, sprite) in self.sprites.range(range).rev() {
+            while let Some((_, layer)) = layers.next_if(|(at, _)| **at > number) {
+                draw_layer(target, layer);
+            }
+            if sprite.visible {
+                target.draw_sprite(sprite, clip);
+            }
+        }
+        for (_, layer) in layers {
+            draw_layer(target, layer);
         }
     }
 

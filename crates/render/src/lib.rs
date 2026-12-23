@@ -10,24 +10,31 @@
 
 mod bands;
 mod blend;
+mod breakup;
 mod canvas;
+mod cascade;
 mod geom;
 mod image;
+mod plugin;
 mod resize;
 mod scene;
+mod snow;
 mod sprite;
 mod surface;
 mod tag;
 #[cfg(test)]
 mod testing;
 mod transition;
+mod trig;
 
 pub use blend::BlendMode;
 pub use canvas::{Canvas, Filter, Weight};
 pub use geom::Rect;
 pub use image::{DecodedImage, ImageError, decode_image};
+pub use plugin::PluginEffect;
 pub use resize::resize;
 pub use scene::{Negative, Scene, Window};
+pub use snow::{Snow, SnowReply};
 pub use sprite::{Affine, AffineArea, Pixels, Place, Sprite, SpriteBlend};
 pub use surface::{Surface, SurfaceKey, rgb};
 pub use tag::{Animation, ImageTag, LoopMode, TextTag, Transparency, parse_tag};

@@ -28,6 +28,9 @@ pub struct Sprite {
     pub opacity: u8,
     /// Set for extended sprites (`lsp2` and related commands).
     pub affine: Option<Affine>,
+    /// How the sprite is combined with what is behind it when `affine` is not set. Only
+    /// falling layers use anything but the default.
+    pub blend: BlendMode,
 }
 
 /// Scaling and rotation around the centre of a sprite.
@@ -94,6 +97,7 @@ impl Sprite {
             visible: true,
             opacity: 255,
             affine: None,
+            blend: BlendMode::Normal,
         }
     }
 
@@ -211,7 +215,7 @@ impl Sprite {
     pub fn pixels(&self, clip: Rect) -> Option<Pixels<'_>> {
         let blend = match self.affine {
             None if self.premultiplied => SpriteBlend::Premultiplied,
-            None => SpriteBlend::Mode(BlendMode::Normal),
+            None => SpriteBlend::Mode(self.blend),
             Some(affine) => SpriteBlend::Mode(affine.blend),
         };
         let (start, place) = match self.affine {

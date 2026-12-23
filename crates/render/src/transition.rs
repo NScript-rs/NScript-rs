@@ -268,7 +268,7 @@ pub(crate) fn mix_pictures(
 }
 
 /// `BLEND_PIXEL_MASK`, including its wrapping arithmetic, with an opaque result.
-fn mix(a: u32, b: u32, alpha: u32) -> u32 {
+pub(crate) fn mix(a: u32, b: u32, alpha: u32) -> u32 {
     let channels = |mask: u32| {
         let base = a & mask;
         let step = (b & mask).wrapping_sub(base).wrapping_mul(alpha) >> 8;
