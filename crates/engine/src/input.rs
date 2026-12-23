@@ -1,0 +1,34 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+/// Something that the player did. Positions are in game pixels.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Input {
+    Move {
+        x: i32,
+        y: i32,
+    },
+    /// The left button, at the last position of the pointer.
+    Click,
+    RightClick,
+    WheelUp,
+    WheelDown,
+    Press(Key),
+    /// Control is held down, which skips text and waits.
+    Skip(bool),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Key {
+    Enter,
+    Space,
+    Escape,
+    Up,
+    Down,
+    Left,
+    Right,
+    PageUp,
+    PageDown,
+    Tab,
+    /// `s`, which skips text until the next key or click.
+    S,
+}
