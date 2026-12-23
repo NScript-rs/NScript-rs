@@ -9,6 +9,9 @@ use crate::error::{Error, Result};
 const MAX_OUTPUT: usize = 512 << 20;
 const WINDOW: usize = 256;
 const MAX_MATCH: usize = 17;
+/// What the window holds at the start, as in Okumura's LZSS. ONScripter has zeros here, which
+/// damages files in Narcissu 2 and Higurashi: matches there reach back before the first byte.
+const FILL: u8 = b' ';
 
 /// Decompresses exactly `original_len` bytes. A final match that runs past
 /// that length is truncated.
@@ -19,8 +22,7 @@ pub fn decode_lzss(data: &[u8], original_len: usize) -> Result<Vec<u8>> {
     // A match is the densest token: 13 bits for at most 17 bytes, under 11 per input byte.
     let mut out = Vec::with_capacity(original_len.min(data.len().saturating_mul(11)));
     let mut bits = BitReader::new(data);
-    // C++ zeroes only the first 239 bytes and leaves the rest uninitialised.
-    let mut window = [0u8; WINDOW];
+    let mut window = [FILL; WINDOW];
     let mut write = WINDOW - MAX_MATCH;
 
     while out.len() < original_len {
@@ -76,7 +78,7 @@ mod tests {
 
     /// Greedy encoder that searches every window position, overlapping ones included.
     fn encode(input: &[u8]) -> Vec<u8> {
-        let mut window = [0u8; WINDOW];
+        let mut window = [FILL; WINDOW];
         let mut write = WINDOW - MAX_MATCH;
         let mut tokens = Vec::new();
         let mut pos = 0;
@@ -137,9 +139,9 @@ mod tests {
     }
 
     #[test]
-    fn zero_filled_window() {
+    fn window_starts_with_spaces() {
         let data = encode_tokens(&[Match { from: 0, len: 3 }, Match { from: 254, len: 4 }]);
-        assert_eq!(decode_lzss(&data, 7).unwrap(), [0; 7]);
+        assert_eq!(decode_lzss(&data, 7).unwrap(), [b' '; 7]);
     }
 
     #[test]
