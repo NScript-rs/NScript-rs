@@ -122,11 +122,12 @@ jobs:
           brew install xcodegen
           cd apps/ios
           xcodegen generate
-          for platform in iOS "iOS Simulator"; do
+          app() {
               xcodebuild -quiet -project NScript.xcodeproj -scheme NScript -configuration Release \
-                  -destination "generic/platform=$platform" -derivedDataPath build \
-                  CURRENT_PROJECT_VERSION=$GITHUB_RUN_NUMBER CODE_SIGNING_ALLOWED=NO build
-          done
+                  -derivedDataPath build CURRENT_PROJECT_VERSION=$GITHUB_RUN_NUMBER "$@"
+          }
+          app -destination "generic/platform=iOS" CODE_SIGNING_ALLOWED=NO build
+          app -destination "generic/platform=iOS Simulator" build-for-testing
           mkdir -p Payload "$GITHUB_WORKSPACE/out"
           cp -R build/Build/Products/Release-iphoneos/NScript.app Payload
           zip -qry "$GITHUB_WORKSPACE/out/NScript-ios-unsigned.ipa" Payload

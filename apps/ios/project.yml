@@ -75,11 +75,25 @@ targets:
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
+  NScriptUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [Tests]
+    dependencies:
+      - target: NScript
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.itscheney.nscript.tests
+        GENERATE_INFOPLIST_FILE: true
+        ARCHS: arm64
 schemes:
   NScript:
     build:
       targets:
         NScript: all
+        NScriptUITests: [test]
+    test:
+      targets: [NScriptUITests]
     run:
       config: Debug
     archive:

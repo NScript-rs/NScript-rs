@@ -35,7 +35,13 @@ pub struct Target {
 
 /// Draws on a phone's screen, or `None` on a computer.
 pub fn open(target: Target) -> Result<Option<Screen>, GpuError> {
-    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+    let mut settings = wgpu::InstanceDescriptor::new_without_display_handle();
+    // Otherwise wgpu tries out a feature that we do not use, and the iPhone simulator ends the
+    // app for it.
+    if cfg!(target_vendor = "apple") {
+        settings.flags |= wgpu::InstanceFlags::STRICT_WEBGPU_COMPLIANCE;
+    }
+    let instance = wgpu::Instance::new(settings);
     let Some(surface) = surface(&instance, target.window)? else {
         return Ok(None);
     };
