@@ -1,0 +1,27 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+#
+# The C compiler for wasm32-wasip1, as CC_wasm32_wasip1. Takes the place of the clang of
+# wasi-sdk, which is in $WASI_SDK_PATH or /opt/wasi-sdk.
+#
+# lua-src asks for the new exception handling of WebAssembly. Clang 19 does not know that flag,
+# and Safari before 18.4 does not know those instructions. Without the flag clang uses the older
+# ones, which every browser runs.
+
+held=
+for arg; do
+    shift
+    # Its `-mllvm` comes just before it.
+    if [ "$arg" = "-wasm-use-legacy-eh=false" ]; then
+        held=
+        continue
+    fi
+    [ -n "$held" ] && set -- "$@" "$held"
+    held=
+    if [ "$arg" = "-mllvm" ]; then
+        held=$arg
+    else
+        set -- "$@" "$arg"
+    fi
+done
+exec "${WASI_SDK_PATH:-/opt/wasi-sdk}/bin/clang" "$@"

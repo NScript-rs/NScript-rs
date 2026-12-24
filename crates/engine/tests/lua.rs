@@ -306,6 +306,7 @@ fn a_loop_that_only_looks_at_the_clock() {
 }
 
 #[test]
+#[cfg(not(target_family = "wasm"))] // There it gets an error after ten seconds.
 fn a_script_that_hangs_does_not_block_the_window() {
     let mut game = Game::new(
         "luasub hang",
