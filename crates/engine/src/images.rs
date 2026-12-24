@@ -7,15 +7,16 @@ use nscript_render::{
     rgb,
 };
 use nscript_script::Encoding;
-use nscript_text::TextWindow;
+use nscript_text::{Style, TextWindow};
 use nscript_vm::Vm;
 
 use crate::storage::Files;
 
 /// Loads an image string such as `":a/3,200,0;x.png"`. `None` if the file is missing or
-/// damaged. `text` draws the ones that are made of text.
+/// damaged. `text` draws the ones that are made of text, in this style.
 pub(crate) fn load_sprite(
     name: &[u8],
+    mut style: Style,
     default: &Transparency,
     vm: &mut Vm,
     assets: &mut Files,
@@ -25,7 +26,6 @@ pub(crate) fn load_sprite(
     let mut read_int = |bytes: &[u8]| vm.evaluate_int(bytes).unwrap_or((0, bytes.len()));
     let tag = parse_tag(name, default.clone(), &mut read_int);
     if let Some(TextTag { font, mut colors }) = tag.text {
-        let mut style = text.style().clone();
         if let Some([width, height, space]) = font {
             (style.size, style.space) = ([width, height], [space, 0]);
         }

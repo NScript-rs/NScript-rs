@@ -17,6 +17,12 @@ pub(crate) enum Look {
     },
     /// `btn`: this image appears under the pointer.
     Image(Sprite),
+    /// Text in the message window. This image of it in another colour appears under the
+    /// pointer. `on_enter` is the control string of `textexbtn`.
+    Link {
+        image: Sprite,
+        on_enter: Option<Vec<u8>>,
+    },
     /// A choice, which has its own image all the time and a second cell under the pointer.
     Choice(Sprite),
 }
@@ -53,6 +59,14 @@ impl Buttons {
         self.list
             .retain(|b| !matches!(b.look, Look::Sprite { sprite, .. } if gone(sprite)));
         self.over = None;
+    }
+
+    /// Removes the links, but the button under the pointer stays the same.
+    pub fn remove_links(&mut self) {
+        let is_link = |b: &Button| matches!(b.look, Look::Link { .. });
+        let over = self.over.filter(|&i| !self.list.get(i).is_none_or(is_link));
+        self.over = over.map(|i| i - self.list[..i].iter().filter(|b| is_link(b)).count());
+        self.list.retain(|b| !is_link(b));
     }
 
     pub fn at(&self, x: i32, y: i32) -> Option<usize> {

@@ -210,6 +210,12 @@ impl Vm {
         text.trim_ascii_start().starts_with(command)
     }
 
+    /// Whether the script has a label, given with or without `*`.
+    pub fn has_label(&self, label: &[u8]) -> bool {
+        let name = label.strip_prefix(b"*").unwrap_or(label);
+        self.labels.find(name).is_some()
+    }
+
     /// Goes on at a label, given with or without `*`.
     pub fn goto(&mut self, label: &[u8]) -> Result<()> {
         let name = label.strip_prefix(b"*").unwrap_or(label);
@@ -469,7 +475,7 @@ impl Vm {
         let jumps = matches!(
             name,
             b"goto" | b"gosub" | b"return" | b"getparam" | b"getparam2" | b"for" | b"next" | b"break" | b"skip"
-                | b"tablegoto" | b"tablegoto1" | b"jumpf" | b"jumpb"
+                | b"tablegoto" | b"tablegoto1" | b"tablegosub" | b"jumpf" | b"jumpb"
         );
         if jumps {
             self.forbid_outside("goto")?;
@@ -528,6 +534,23 @@ impl Vm {
                     n += 1;
                 }
                 self.pos = reader.pos();
+            }
+            b"tablegosub" => {
+                let number = reader.read_int(&self.memory)?.value;
+                let mut chosen = None;
+                let mut n = 0;
+                while reader.has_more() {
+                    let label = self.label(reader)?;
+                    if n == number {
+                        chosen = Some(label);
+                    }
+                    n += 1;
+                }
+                // `return` goes behind the whole table.
+                self.pos = reader.pos();
+                if let Some(label) = chosen {
+                    self.gosub(&label)?;
+                }
             }
             b"jumpf" => {
                 let rest = &self.text[self.pos..];

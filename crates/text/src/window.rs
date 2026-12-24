@@ -7,6 +7,7 @@ use nscript_script::{Encoding, TextMode};
 
 use crate::font::Fonts;
 use crate::grid::OpenRuby;
+use crate::links::Links;
 use crate::pen::{Extent, Painter, Pen, Style};
 use crate::ponscripter::{parse_color, translate_tags};
 use crate::rules::{Layout, Rules};
@@ -56,11 +57,12 @@ pub struct PausedPage {
     page_half_width: bool,
     page_color: Option<u32>,
     line: Line,
+    links: Links,
 }
 
 /// The message window: where text goes, what it looks like, and the text shown so far.
 pub struct TextWindow {
-    painter: Painter,
+    pub(crate) painter: Painter,
     pen: Pen,
     surface: Surface,
     page: Vec<u8>,
@@ -70,6 +72,7 @@ pub struct TextWindow {
     line: Line,
     /// `!s`: time for each character.
     delay: Option<u32>,
+    pub(crate) links: Links,
 }
 
 /// The text being shown.
@@ -128,6 +131,7 @@ impl TextWindow {
             page_color: None,
             line: Line::default(),
             delay: None,
+            links: Links::default(),
         }
     }
 
@@ -190,6 +194,7 @@ impl TextWindow {
         self.page.clear();
         self.page_half_width = false;
         self.page_color = None;
+        self.links.clear();
     }
 
     /// `locate`, in full-width characters. `None` leaves that direction alone.
@@ -228,6 +233,16 @@ impl TextWindow {
             ruby: false,
             ..self.pen.clone()
         })
+    }
+
+    /// Where the next line begins on the screen.
+    pub fn next_line(&self) -> (i32, i32) {
+        let mut pen = Pen {
+            ruby: false,
+            ..self.pen.clone()
+        };
+        self.painter.new_line(&mut pen);
+        self.painter.position(&pen)
     }
 
     /// Top left corner of the character before the next one. Not for Ponscripter's layout.
@@ -300,6 +315,7 @@ impl TextWindow {
             page_half_width: self.page_half_width,
             page_color: self.page_color,
             line: std::mem::take(&mut self.line),
+            links: self.links.clone(),
         };
         self.clear();
         paused
@@ -313,6 +329,8 @@ impl TextWindow {
         self.page_half_width = paused.page_half_width;
         self.page_color = paused.page_color;
         self.line = paused.line;
+        // The commands about links could not run in the meantime.
+        self.links = paused.links;
     }
 
     /// Draws the next character, or finds the next wait.
@@ -327,8 +345,12 @@ impl TextWindow {
     /// The end of a script line of text. An empty line does not count, and neither does one
     /// that ends in `/`.
     pub fn end_line(&mut self) {
-        if !self.pen.is_line_empty() && !self.line.continued {
-            self.br();
+        if !self.line.continued {
+            // A link must end on its line of the script.
+            self.links.open = None;
+            if !self.pen.is_line_empty() {
+                self.br();
+            }
         }
     }
 
@@ -534,11 +556,13 @@ impl TextWindow {
                 // `<number` and `>` mark text buttons.
                 '<' if !half_width => {
                     self.line.at += 1;
-                    self.line.number();
+                    let number = self.line.number();
                     self.log(at..self.line.at);
+                    self.links.begin(number);
                     continue;
                 }
                 '>' if !half_width => {
+                    self.links.end();
                     self.log(at..at + 1);
                     self.line.at += 1;
                     continue;
@@ -579,16 +603,14 @@ impl TextWindow {
                 self.painter.wrap_grid(&mut self.pen);
                 continue;
             }
-            let target = Some(&mut self.surface);
-            self.painter.put_grid(target, &mut self.pen, ch, length);
+            self.put_char(ch, length);
 
             // Outside half-width text, two single-byte characters appear together.
             let pair = single && !half_width && !utf8 && click == 0;
             if let Some(b) = next.filter(|b| pair && b.is_ascii_alphanumeric()) {
                 self.log(at + 1..at + 2);
                 self.line.at += 1;
-                let target = Some(&mut self.surface);
-                self.painter.put_grid(target, &mut self.pen, b.into(), 1);
+                self.put_char(b.into(), 1);
             }
             return if click > 0 {
                 self.click_or_page()
@@ -596,6 +618,42 @@ impl TextWindow {
                 self.drawn()
             };
         }
+    }
+
+    /// The colour of new text. Links have one of their own, but not among old pages.
+    fn text_color(&self) -> u32 {
+        match self.line.fixed_color {
+            None if self.links.open.is_some() => self.links.color,
+            _ => self.pen.style.color,
+        }
+    }
+
+    /// Draws a character of the main text and moves on.
+    fn put_char(&mut self, ch: char, length: usize) {
+        let color = self.pen.style.color;
+        self.pen.style.color = self.text_color();
+        let target = Some(&mut self.surface);
+        self.painter.put_grid(target, &mut self.pen, ch, length);
+        self.pen.style.color = color;
+        let Some(link) = &mut self.links.open else {
+            return;
+        };
+        let (x, y) = self.pen.last;
+        let (right, bottom) = self.painter.position(&self.pen);
+        let [width, height] = self.pen.style.size;
+        let vertical = self.pen.vertical;
+        let area = match vertical {
+            false => Rect::new(x, y, right.saturating_sub(x), height),
+            true => Rect::new(x, y, width, bottom.saturating_sub(y)),
+        };
+        link.add_area(area, vertical);
+        link.add_glyph(ch, &self.pen, (x, y));
+        // The page also has marks and spaces that are not part of the text.
+        let text = self
+            .line
+            .text
+            .get(self.line.at.saturating_sub(length)..self.line.at);
+        link.text.extend_from_slice(text.unwrap_or_default());
     }
 
     /// Draws the ruby text above what has just been written.
@@ -609,11 +667,14 @@ impl TextWindow {
         if self.painter.rules.ruby.is_none() {
             return;
         }
-        ruby.pen.style.color = self.pen.style.color;
+        ruby.pen.style.color = self.text_color();
         let mut text = &self.line.text[ruby.text];
         while let Some((ch, length)) = self.painter.rules.decode(text) {
             let target = Some(&mut self.surface);
             self.painter.put_grid(target, &mut ruby.pen, ch, length);
+            if let Some(link) = &mut self.links.open {
+                link.add_glyph(ch, &ruby.pen, ruby.pen.last);
+            }
             text = &text[length..];
         }
     }
@@ -790,6 +851,7 @@ impl TextWindow {
             self.pen.clone(),
             (self.page_half_width, self.page_color),
             self.delay,
+            std::mem::take(&mut self.links),
         );
         self.pen.along = 0.0;
         self.pen.across = 0;
@@ -813,6 +875,7 @@ impl TextWindow {
             self.pen,
             (self.page_half_width, self.page_color),
             self.delay,
+            self.links,
         ) = kept;
         lines
     }

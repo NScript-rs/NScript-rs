@@ -278,6 +278,7 @@ gettab	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Button Extens
 gettag	B	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Pretext Tags	var,[var]...
 gettaglog	P	nscr,ogapee,insani,en,ru,jh,yuri,zero	Log Mode Customization	svar,int
 gettext	P	nscr,ogapee,insani,en,pons,07th,ru,jh,yuri,zero,onslaught	Text Window	var
+gettextbtn	P	nscr	Text Buttons	svar,int
 gettextbtnstr	P	nscr,en,ru	Text Buttons	svar,int
 gettextextent	-	pons,07th		ivar,str,[int,int,int]
 gettextheight	-	pons,07th		ivar,str,[str]...

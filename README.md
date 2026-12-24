@@ -40,8 +40,8 @@ cargo run --release -p nscript-player -- <game folder>
 ```
 
 Click, Enter or Space goes on, holding Ctrl skips, a right click or Escape opens the menu, A
-turns the pages by itself, and F11 changes to full screen. On Linux,
-building needs the ALSA headers (`libasound2-dev` on Debian and Ubuntu). Lua is built from its
+turns the pages by itself, F10 opens the menu bar of games that have one (`insertmenu`), and F11
+changes to full screen. On Linux, building needs the ALSA headers (`libasound2-dev` on Debian and Ubuntu). Lua is built from its
 C source, so a C compiler is needed as well.
 
 The window uses the graphics card if there is one. `--no-gpu` turns that off.

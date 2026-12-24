@@ -67,7 +67,9 @@ impl Expander<'_> {
                     self.copy(b);
                     self.half_width(memory, true)?;
                 }
-                b'{' if self.dialect.brace_text => self.assignments(memory)?,
+                b'{' if self.dialect.brace_text || self.sets_variable() => {
+                    self.assignments(memory)?
+                }
                 _ => {
                     // In a UTF-8 script `^` switches expansion off and on. The display code
                     // also needs it.
@@ -182,7 +184,17 @@ impl Expander<'_> {
         Ok(())
     }
 
-    /// ONScripter-EN's `{variable,value,...}`. String values are written without quotes. The
+    /// Whether an assignment such as `{$50,text}` is next. NScripter has it for the text that
+    /// belongs to a text button. ONScripter-EN also takes any other `{` as one.
+    fn sets_variable(&self) -> bool {
+        let Some([b'{', b'$' | b'%', rest @ ..]) = self.text.get(self.pos..) else {
+            return false;
+        };
+        let digits = rest.iter().take_while(|b| b.is_ascii_digit()).count();
+        digits > 0 && rest.get(digits) == Some(&b',')
+    }
+
+    /// `{variable,value,...}`. String values are written without quotes. The
     /// variables change together, after the last value.
     fn assignments(&mut self, memory: &mut Memory) -> Result<()> {
         let mut numbers = Vec::new();
@@ -266,6 +278,8 @@ mod tests {
             // Engines take a bare `%` as `%0`.
             ("100%", "100－１２"),
             ("あ????い", "あ????い"),
+            ("<ア>{$1,イ、\\}ウ", "<ア>ウ"),
+            ("{あ}{$0}", "{あ}{abc}"),
         ] {
             check(ons, TextMode::Plain, source, expected);
         }

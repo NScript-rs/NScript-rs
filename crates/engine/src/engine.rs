@@ -13,6 +13,7 @@ use nscript_vm::{Error, Event, Result, Vm};
 use crate::{
     Assets, Input, Key, Storage,
     buttons::{Buttons, Control, Look, parse_control},
+    csv::Csv,
     drawing::{Drawing, Roll},
     effect::{Effect, Effects, Running},
     extras::Extras,
@@ -167,6 +168,8 @@ pub struct Engine {
     pub(crate) window_effect: Effect,
     pub(crate) effect_blank: i32,
     pub(crate) effect_cut: bool,
+    /// `effectskip`: a click ends an effect.
+    pub(crate) effect_skip: bool,
     pub(crate) underline: i32,
     /// Left, centre and right.
     pub(crate) portraits: [Option<Sprite>; 3],
@@ -181,6 +184,8 @@ pub struct Engine {
     pub(crate) text_shown: bool,
     /// `erasetextwindow`: whether the window goes away for picture commands.
     pub(crate) window_hiding: i32,
+    /// `btnnowindowerase`: it stays for buttons.
+    pub(crate) keeps_text_for_buttons: bool,
     pub(crate) text_routine: Option<Vec<u8>>,
     pub(crate) tag_routine: Option<Vec<u8>>,
     pub(crate) text_wait: TextWait,
@@ -189,6 +194,7 @@ pub struct Engine {
     pub(crate) text_calls: Vec<TextCall>,
 
     pub(crate) buttons: Buttons,
+    pub(crate) csv: Csv,
     pub(crate) button_image: Option<Surface>,
     pub(crate) button_time: Option<i32>,
     pub(crate) button_wait_start: u64,
@@ -247,6 +253,7 @@ impl Engine {
             },
             effect_blank: 10,
             effect_cut: false,
+            effect_skip: true,
             underline: height as i32,
             portraits: [const { None }; 3],
             portrait_x: [1, 2, 3].map(|n| width as i32 * n / 4),
@@ -258,12 +265,14 @@ impl Engine {
             }),
             text_shown: false,
             window_hiding: 1,
+            keeps_text_for_buttons: false,
             text_routine: None,
             tag_routine: None,
             text_wait: TextWait::None,
             in_text: false,
             text_calls: Vec::new(),
             buttons: Buttons::default(),
+            csv: Csv::default(),
             button_image: None,
             button_time: None,
             button_wait_start: 0,
@@ -628,13 +637,16 @@ impl Engine {
         for (i, button) in self.buttons.list.iter().enumerate().rev() {
             let is_over = self.buttons.over == Some(i);
             match &button.look {
+                Look::Link { image, .. } if is_over && self.text_shown => {
+                    self.scene.overlays.push(image.clone());
+                }
                 Look::Image(image) if is_over => self.scene.overlays.push(image.clone()),
                 Look::Choice(image) => {
                     let mut image = image.clone();
                     image.set_cell(i32::from(is_over));
                     self.scene.overlays.push(image);
                 }
-                Look::Image(_) | Look::Sprite { .. } => {}
+                Look::Image(_) | Look::Sprite { .. } | Look::Link { .. } => {}
             }
         }
         let cursor = self.click_cursor();
@@ -653,6 +665,7 @@ impl Engine {
         match self.window_hiding {
             0 => false,
             2 if matches!(command, "ld" | "cl") => false,
+            _ if self.keeps_text_for_buttons && matches!(command, "btnwait" | "btnwait2") => false,
             _ => crate::commands::hides_text(command),
         }
     }
@@ -759,6 +772,7 @@ impl Engine {
             }
             Input::Press(Key::S) => self.start_skipping(),
             Input::Press(Key::A) => self.start_automatic(),
+            Input::Press(Key::F(10)) => self.open_menu_bar(),
             Input::Press(Key::Up) => self.move_to_button(1),
             Input::Press(Key::Down) => self.move_to_button(-1),
             Input::MouseDown
@@ -816,7 +830,7 @@ impl Engine {
             }
         }
         match &mut self.wait {
-            Wait::Effect(running) => running.finish(),
+            Wait::Effect(running) if self.effect_skip => running.finish(),
             Wait::Movie(playing) if real && playing.click_ends => self.end_movie(),
             Wait::Pause {
                 click_ends: true,
@@ -974,7 +988,7 @@ impl Engine {
         let after = over.and_then(|i| self.buttons.list.get(i)).cloned();
         if let Some(Look::Sprite {
             sprite, on_enter, ..
-        }) = after.map(|b| b.look)
+        }) = after.as_ref().map(|b| b.look.clone())
         {
             if on_enter.is_none() || !matches!(self.wait, Wait::Button { all_keys: true, .. }) {
                 self.show_cell(sprite, 1);
@@ -982,6 +996,13 @@ impl Engine {
             if let Some(control) = on_enter {
                 self.run_control(&control);
             }
+        }
+        if let Some(Look::Link {
+            on_enter: Some(control),
+            ..
+        }) = after.map(|b| b.look)
+        {
+            self.run_control(&control);
         }
         self.redraw_all();
     }

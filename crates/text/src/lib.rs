@@ -9,12 +9,14 @@
 mod draw;
 mod font;
 mod grid;
+mod links;
 mod pen;
 mod ponscripter;
 mod rules;
 mod window;
 
 pub use font::{Font, Fonts};
+pub use links::Link;
 pub use pen::{Extent, Style};
 pub use rules::{Layout, Ligatures, RubySize, Rules, kinsoku_default};
 pub use window::{Choice, PausedLine, PausedPage, Step, TextWindow};

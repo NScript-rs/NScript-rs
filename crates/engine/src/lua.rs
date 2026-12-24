@@ -286,6 +286,7 @@ impl Engine {
             .iter()
             .any(|call| call.purpose == Purpose::End)
         {
+            self.close_csv();
             self.save_globals();
             self.wait = Wait::Ended;
         }

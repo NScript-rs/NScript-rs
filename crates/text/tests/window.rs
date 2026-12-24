@@ -301,6 +301,43 @@ fn ponscripter_tags() {
 }
 
 #[test]
+fn links() {
+    let mut w = sjis();
+    w.rules_mut().ruby = Some(None);
+    w.set_link_color(0xff0000);
+    w.set_first_link(5);
+    plain(&mut w, "あああああああ<いい(う/え)いい><う>あ<3え");
+    let found = |w: &TextWindow| -> Vec<_> {
+        let links = w.links().iter();
+        links
+            .map(|link| {
+                let areas = link.areas.iter().map(|a| (a.x, a.y, a.w, a.h));
+                (link.number, link.text.len(), areas.collect::<Vec<_>>())
+            })
+            .collect()
+    };
+    // The last one has no end.
+    let expected = [
+        (5, 10, vec![(70, 2, 20, 10), (0, 14, 30, 10)]),
+        (6, 2, vec![(30, 14, 10, 10)]),
+    ];
+    assert_eq!(found(&w), expected);
+    assert_eq!(w.surface().pixel(65, 5), 0xffff_ffff);
+    assert_eq!(w.surface().pixel(75, 5), 0xffff_0000);
+    let (area, image) = w.draw_link(1, 0x00ff00).unwrap();
+    let pixel = image.pixel((35 - area.x) as u32, (19 - area.y) as u32);
+    assert_eq!(pixel, 0xff00_ff00);
+    assert!(w.draw_link(2, 0).is_none());
+
+    // Measuring other text does not touch them, and the same page has the same links.
+    w.text_height(&[b"<9a>"]);
+    assert_eq!(found(&w), expected);
+    let page = w.page().to_vec();
+    w.show_page(&page, None);
+    assert_eq!(found(&w), expected);
+}
+
+#[test]
 fn hostile_text_ends() {
     let mut seed = 1u32;
     let mut next = |n: u32| {
@@ -377,6 +414,9 @@ fn hostile_text_ends() {
             if w.step() == Step::Done {
                 break;
             }
+        }
+        for index in 0..w.links().len() {
+            w.draw_link(index, 0xffffff);
         }
         w.end_line();
         w.show_page(&text, None);

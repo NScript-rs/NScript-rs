@@ -20,7 +20,7 @@ use crate::{
     buttons::{Button, Buttons, Look},
     engine::Wait,
     game::codec,
-    sounds,
+    menu_bar, sounds,
     text::{hex, usual_shadow},
 };
 
@@ -50,6 +50,10 @@ pub(crate) struct MenuSettings {
     colors: [u32; 3],
     /// `rmenu`: the text and what it opens.
     items: Vec<(Vec<u8>, Vec<u8>)>,
+    /// `insertmenu`.
+    pub bar: Vec<menu_bar::Item>,
+    /// `versionstr`, for the menu bar.
+    pub version: Vec<u8>,
     /// `savename`: titles of the pages for saving and loading, and the word for a slot.
     names: Option<[Vec<u8>; 3]>,
     slots: i32,
@@ -81,6 +85,8 @@ impl MenuSettings {
             window_color: [0xcc; 3],
             colors: [0xffffff, 0xaaaaaa, 0x555599],
             items: Vec::new(),
+            bar: Vec::new(),
+            version: Vec::new(),
             names: None,
             slots: 9,
             log_color: 0xffff00,
@@ -98,6 +104,8 @@ impl MenuSettings {
 #[derive(Clone, Debug)]
 pub(crate) enum Page {
     Items,
+    /// The script's menu bar, or the submenu that these positions lead to.
+    Bar(Vec<usize>),
     Save,
     Load,
     /// A question or a message.
@@ -208,6 +216,12 @@ impl Engine {
                 let pairs =
                     (0..a.len() / 2).map(|i| (a.bytes(i * 2).to_vec(), a.bytes(i * 2 + 1).into()));
                 settings.items = pairs.collect();
+            }
+            "resetmenu" => settings.bar.clear(),
+            "insertmenu" => menu_bar::insert(&mut settings.bar, a.bytes(0), a.bytes(1), a.int(2)),
+            "versionstr" => {
+                let space = self.encode("　");
+                self.menu_settings.version = [a.bytes(0), a.bytes(1)].join(&*space);
             }
             "menusetwindow" => {
                 settings.style = Style {
@@ -323,6 +337,7 @@ impl Engine {
         });
         match page {
             Page::Items => self.draw_items(),
+            Page::Bar(path) => self.draw_lines(&self.bar_lines(&path)),
             Page::Save => self.draw_slots(false),
             Page::Load => self.draw_slots(true),
             Page::Ask(action) => self.draw_question(&action),
@@ -358,7 +373,7 @@ impl Engine {
     }
 
     /// Goes back to what was there before the menu.
-    fn close_menu(&mut self) {
+    pub(crate) fn close_menu(&mut self) {
         let Some(menu) = self.menu.take() else {
             return;
         };
@@ -378,6 +393,13 @@ impl Engine {
         } = &mut self.wait
         {
             *until += self.now - menu.opened;
+        }
+        if let Wait::Button {
+            deadline: Some(deadline),
+            ..
+        } = &mut self.wait
+        {
+            *deadline += self.now - menu.opened;
         }
         self.buttons = menu.buttons;
         self.window = menu.window;
@@ -405,6 +427,7 @@ impl Engine {
                 self.menu_sound(CANCEL);
                 self.close_menu();
             }
+            (Page::Bar(path), number) => self.press_bar(path, number),
             (Page::Save, 1..) => self.open_menu(Page::Ask(Action::Save(number))),
             (Page::Load, 1..) => {
                 if self.saved_at(number).is_some() {
@@ -483,7 +506,7 @@ impl Engine {
         }
     }
 
-    fn encode(&self, text: &str) -> Vec<u8> {
+    pub(crate) fn encode(&self, text: &str) -> Vec<u8> {
         let codec = codec(self.vm.dialect().encoding);
         let text = codec.encode(text).0;
         // In front of half-width text, as scripts write it.
@@ -589,14 +612,20 @@ impl Engine {
     }
 
     fn draw_items(&mut self) {
-        let items = self.menu_settings.items.clone();
+        let items = self.menu_settings.items.iter();
+        let lines: Vec<_> = (1..).zip(items.map(|(text, _)| text.clone())).collect();
+        self.draw_lines(&lines);
+    }
+
+    /// Lines in the middle of the screen, each with the number of its button.
+    fn draw_lines(&mut self, items: &[(i32, Vec<u8>)]) {
         let pitch = self.menu_pitch();
-        let widths = items.iter().map(|(text, _)| self.menu_width(text));
+        let widths = items.iter().map(|(_, text)| self.menu_width(text));
         let width = widths.max().unwrap_or(0) + pitch[0];
         let x = (self.screen.width() as i32 - width) / 2;
         let y = (self.screen.height() as i32 - items.len() as i32 * pitch[1]) / 2;
-        for (i, (text, _)) in (0..).zip(&items) {
-            self.add_line(i + 1, text, x, y + i * pitch[1], false);
+        for (i, (number, text)) in (0..).zip(items) {
+            self.add_line(*number, text, x, y + i * pitch[1], false);
         }
     }
 

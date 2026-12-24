@@ -18,6 +18,7 @@ use crate::{
     buttons::Look,
     effect::Effects,
     keys::ButtonKeys,
+    links::LinkSettings,
     menu::MenuSettings,
     saving::Saving,
     text::{hex, still},
@@ -31,6 +32,7 @@ const VOICE: usize = 2;
 pub(crate) struct Extras {
     /// `getenter` and similar commands. They last for one wait for a button.
     pub(crate) keys: ButtonKeys,
+    pub(crate) links: LinkSettings,
     /// The last key, button or other reason that ended a wait, for `checkkey` and `bexec`.
     pub(crate) last_key: Vec<u8>,
     /// `transbtn`: transparent parts of a button cannot be clicked.
@@ -62,6 +64,7 @@ impl Default for Extras {
     fn default() -> Self {
         Self {
             keys: ButtonKeys::default(),
+            links: LinkSettings::default(),
             last_key: Vec::new(),
             tag_for_page: false,
             page_has_text: false,
@@ -84,6 +87,7 @@ impl Extras {
     /// A wait for a button is over.
     pub(crate) fn end_button_wait(&mut self) {
         self.keys = ButtonKeys::default();
+        self.links.off = false;
     }
 
     pub(crate) fn set_key(&mut self, name: &[u8]) {
@@ -94,6 +98,7 @@ impl Extras {
     pub(crate) fn new_buttons(&mut self) {
         self.end_button_wait();
         self.transparent_buttons = false;
+        self.links.controls.clear();
     }
 
     /// The page goes into the log.
@@ -263,6 +268,10 @@ impl Engine {
                     self.store(a.target(i), part as i32)?;
                 }
             }
+            "labelexist" => {
+                let exists = self.vm.has_label(a.bytes(1));
+                self.store(a.target(0), exists.into())?;
+            }
             "tachistate" => {
                 for place in 0..3 {
                     let shown = self.portraits[place].is_some();
@@ -293,16 +302,16 @@ impl Engine {
 
             // Accepted without effect, on purpose. They are about things that this engine
             // does by itself or does not have. `shell` must never open what a script names.
-            "nsa" | "ns2" | "ns3" | "sar" | "soundpressplgin" | "spi" | "ofscopy"
-            | "versionstr" | "killmenu" | "defaultfont" | "errorsave" | "h_rendering"
-            | "vsp_when" | "dsound" | "mode_wave_demo" | "menu_waveon" | "automode"
-            | "steamsetachieve" | "say" | "texec2" | "mode_ext" | "shell" => {}
+            "nsa" | "ns2" | "ns3" | "sar" | "soundpressplgin" | "spi" | "ofscopy" | "killmenu"
+            | "deletemenu" | "defaultfont" | "errorsave" | "h_rendering" | "vsp_when"
+            | "dsound" | "mode_wave_demo" | "menu_waveon" | "automode" | "steamsetachieve"
+            | "say" | "texec2" | "mode_ext" | "shell" => {}
             _ => return Ok(false),
         }
         Ok(true)
     }
 
-    fn store_str(&mut self, target: Option<&VarRef>, value: Vec<u8>) -> Result<()> {
+    pub(crate) fn store_str(&mut self, target: Option<&VarRef>, value: Vec<u8>) -> Result<()> {
         match target {
             Some(VarRef::Str(n)) => self.vm.memory_mut().set_str(*n, value),
             _ => Ok(()),
@@ -402,6 +411,9 @@ impl Engine {
         self.menu_settings = MenuSettings::new(&self.vm);
         self.menu_enabled = true;
         self.effects = Effects::default();
+        self.effect_skip = true;
+        self.keeps_text_for_buttons = false;
+        self.reset_links();
         self.text_routine = None;
         self.tag_routine = None;
         self.extras = Extras {
@@ -430,6 +442,7 @@ impl Engine {
                     sprite.map_or(0, |sprite| sprite.alpha_at(x, y))
                 }
                 Look::Image(image) | Look::Choice(image) => image.alpha_at(x, y),
+                Look::Link { .. } => 255,
             };
             if alpha > best.0 {
                 best = (alpha, Some(i));

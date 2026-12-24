@@ -46,7 +46,7 @@ pub(crate) struct TextSettings {
     /// `defaultspeed`: slow, normal and fast.
     speeds: [i32; 3],
     /// The one of them that the player chose.
-    speed: usize,
+    pub speed: usize,
     /// `h_speedpercent`.
     speed_percent: i32,
     /// `autoclick`: a wait for a click ends by itself after this time.
@@ -60,6 +60,8 @@ pub(crate) struct TextSettings {
     /// `selectcolor`, for a choice without and with the pointer on it.
     choice_colors: [u32; 2],
     pub shade_distance: [i32; 2],
+    /// `spfont`: size, space, whether bold and whether with a shadow, for sprites made of text.
+    sprite_font: Option<([i32; 2], [i32; 2], bool, bool)>,
     /// For `@` and for `\`.
     cursors: [Cursor; 2],
     /// `h_defwindow`: the arguments after the name.
@@ -86,6 +88,7 @@ impl TextSettings {
             characters: 0,
             choice_colors: [0xaaaaaa, 0xffffff],
             shade_distance: usual_shadow(vm),
+            sprite_font: None,
             cursors: Default::default(),
             windows: HashMap::new(),
             next_character: 0,
@@ -237,6 +240,19 @@ impl Engine {
                 self.store(a.target(0), x)?;
                 self.store(a.target(1), y)?;
             }
+            "getnextline" => {
+                let (x, y) = self.text.next_line();
+                self.store(a.target(0), x)?;
+                self.store(a.target(1), y)?;
+            }
+            // The name of the font is not used. With only a name, the look is that of the text
+            // window, as with `clear`.
+            "spfont" => {
+                self.text_settings.sprite_font = (a.len() > 1).then(|| {
+                    let size = [a.int(1), a.int(2)];
+                    (size, [a.int(3), a.int(4)], a.int(5) != 0, a.int(6) != 0)
+                });
+            }
             "h_textextent" => {
                 let mut style = self.text.style().clone();
                 if a.len() > 4 {
@@ -366,6 +382,7 @@ impl Engine {
         self.text
             .set_style(style, u32::try_from(a.int(rest + 2)).ok());
         self.text.clear();
+        self.forget_links();
         self.saving.pages.clear();
         let (x, y) = (place.int(0), place.int(1));
         match a.color(rest + 5) {
@@ -656,6 +673,7 @@ impl Engine {
     pub(crate) fn new_page(&mut self) {
         self.keep_page();
         self.text.clear();
+        self.forget_links();
         self.redraw_all();
     }
 
@@ -691,8 +709,14 @@ impl Engine {
     }
 
     pub(crate) fn load_image_string(&mut self, name: &[u8]) -> Option<Sprite> {
+        let mut style = self.text.style().clone();
+        if let Some((size, space, bold, shadow)) = self.text_settings.sprite_font {
+            (style.size, style.space, style.bold) = (size, space, bold);
+            style.shadow = shadow.then_some(self.text_settings.shade_distance);
+        }
         images::load_sprite(
             name,
+            style,
             &self.transparency,
             &mut self.vm,
             &mut self.files,

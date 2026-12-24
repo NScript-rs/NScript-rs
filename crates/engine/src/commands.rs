@@ -61,6 +61,8 @@ impl Engine {
             }
             "windoweffect" => self.window_effect = self.effects.resolve(args.first()),
             "effectblank" => self.effect_blank = a.int(0),
+            "effectskip" => self.effect_skip = a.int(0) != 0,
+            "btnnowindowerase" => self.keeps_text_for_buttons = true,
             "effectcut" => self.effect_cut = true,
             "transmode" => {
                 self.transparency = match a.bytes(0) {
@@ -351,6 +353,8 @@ impl Engine {
                 || self.menu_command(name, a)?
                 || self.extra_command(name, a)?
                 || self.key_command(name, a)?
+                || self.link_command(name, a)?
+                || self.csv_command(name, a)?
                 || self.rare_command(name, a, args)?
                 || self.draw_command(name, a)?
                 || self.movie_command(name, a)?
@@ -391,6 +395,8 @@ impl Engine {
 
     /// Puts everything that is not a setting back to its start, but does not show it yet.
     pub(crate) fn clear_state(&mut self) {
+        self.close_csv();
+        self.effect_skip = true;
         self.set_background(b"black");
         self.scene.sprites.clear();
         self.remove_layer_sprites(|_| true);
@@ -650,6 +656,7 @@ impl Engine {
             return self.store_button(&targets, if all_keys { -1 } else { 0 }, all_keys);
         }
         self.skipping = false;
+        self.add_link_buttons();
         for button in self.buttons.list.clone() {
             self.show_released(&button.look);
         }
@@ -657,7 +664,7 @@ impl Engine {
             self.run_control(&control);
         }
         self.button_wait_start = self.now;
-        let mut time = self.button_time.filter(|&t| t >= 0);
+        let mut time = self.button_time.filter(|&t| t > 0);
         // -2 would be the wheel, with which many games open their log.
         let mut late_number = if self.uses_wheel { -5 } else { -2 };
         if any_click && time.is_none() {
