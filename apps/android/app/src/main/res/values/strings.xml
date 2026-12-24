@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-License-Identifier: GPL-2.0-or-later -->
 <resources>
+    <!-- For the messages of the engine. -->
+    <string name="language_code">en</string>
     <string name="app_name" translatable="false">NScript</string>
 
     <string name="games">Games</string>

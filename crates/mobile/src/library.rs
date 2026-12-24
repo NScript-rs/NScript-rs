@@ -15,6 +15,7 @@ use nscript_script::Encoding;
 use serde::{Deserialize, Serialize};
 
 use crate::saves;
+use nscript_host::{holds_game, is_script_name, translate, translate_with};
 
 /// Folders with this start are not finished yet.
 pub const UNFINISHED: &str = ".incoming-";
@@ -99,7 +100,7 @@ pub fn games(games: &Path, data: &Path) -> io::Result<Vec<Game>> {
         let Some(places) = Places::new(games, data, &id) else {
             continue;
         };
-        if places.game.is_dir() && has_script(&places.game) {
+        if places.game.is_dir() && holds_game(&places.game) {
             list.push(describe(id, &places));
         }
     }
@@ -176,10 +177,9 @@ pub fn remove(places: &Places) -> io::Result<()> {
 /// Takes the game out of a folder that was just filled, and gives it a place among the games.
 /// Returns its id.
 pub fn adopt(incoming: &Path, games: &Path, name: &str) -> Result<String, String> {
-    let root = find_game(incoming).ok_or(
-        "There is no NScripter game in it. A game has a script file such as 0.txt or nscript.dat.",
-    )?;
-    let found = Description::read(&root).map_err(|e| format!("The script cannot be read: {e}"))?;
+    let root = find_game(incoming).ok_or_else(|| translate("There is no NScripter game in it. A game has a script file such as 0.txt or nscript.dat."))?;
+    let found = Description::read(&root)
+        .map_err(|e| translate_with("The script cannot be read: {}", &e))?;
     let own_name = root.file_name().filter(|_| root != incoming);
     let own_name = own_name.and_then(|name| name.to_str());
     let name = [found.title.as_deref(), Some(name), own_name]
@@ -224,7 +224,7 @@ pub fn remove_unfinished(games: &Path) {
 fn find_game(folder: &Path) -> Option<PathBuf> {
     let mut level = vec![folder.to_owned()];
     for _ in 0..MAX_DEPTH {
-        if let Some(found) = level.iter().find(|folder| has_script(folder)) {
+        if let Some(found) = level.iter().find(|folder| holds_game(folder)) {
             return Some(found.clone());
         }
         let below = level.iter().filter_map(|folder| fs::read_dir(folder).ok());
@@ -233,28 +233,6 @@ fn find_game(folder: &Path) -> Option<PathBuf> {
         level.sort();
     }
     None
-}
-
-fn is_script(name: &str) -> bool {
-    matches!(
-        name,
-        "0.txt"
-            | "00.txt"
-            | "0.utf"
-            | "00.utf"
-            | "0.utf.txt"
-            | "00.utf.txt"
-            | "nscr_sec.dat"
-            | "nscript.___"
-            | "nscript.dat"
-            | "onscript.nt2"
-            | "onscript.nt3"
-            | "pscript.dat"
-    )
-}
-
-fn has_script(folder: &Path) -> bool {
-    names(folder).iter().any(|name| is_script(name))
 }
 
 /// The files of a folder, in small letters.
@@ -268,8 +246,7 @@ fn names(folder: &Path) -> Vec<String> {
 
 fn script_time(folder: &Path) -> u64 {
     let entries = fs::read_dir(folder).into_iter().flatten().flatten();
-    let scripts =
-        entries.filter(|entry| is_script(&entry.file_name().to_string_lossy().to_lowercase()));
+    let scripts = entries.filter(|entry| is_script_name(&entry.file_name().to_string_lossy()));
     scripts
         .filter_map(|entry| modified(&entry.path()))
         .max()

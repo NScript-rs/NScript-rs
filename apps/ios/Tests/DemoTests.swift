@@ -89,13 +89,15 @@ final class DemoTests: XCTestCase {
     }
 
     func testScreens() throws {
-        for screen in ["settings", "saves", "add", "about"] {
-            app.launchArguments = ["-screen", screen]
-            app.launch()
-            sleep(3)
-            XCTAssertEqual(app.state, .runningForeground)
-            try picture("screen-" + screen)
-            app.terminate()
+        for language in ["en", "zh-Hans", "ja"] {
+            for screen in ["settings", "saves", "add", "about"] {
+                app.launchArguments = ["-AppleLanguages", "(\(language))", "-screen", screen]
+                app.launch()
+                sleep(3)
+                XCTAssertEqual(app.state, .runningForeground)
+                try picture("screen-\(screen)-\(language)")
+                app.terminate()
+            }
         }
     }
 }

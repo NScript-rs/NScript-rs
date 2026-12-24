@@ -30,6 +30,7 @@ use crate::{
     library::{self, Places},
     screen::{Screen, Target},
 };
+use nscript_host::{translate, translate_with};
 
 /// The shortest time between two pictures.
 const FRAME: Duration = Duration::from_millis(16);
@@ -193,7 +194,10 @@ impl Player {
                 Err(panic) => {
                     let text = panic.downcast_ref::<String>().cloned();
                     let text = text.or_else(|| panic.downcast_ref::<&str>().map(|s| (*s).into()));
-                    for_thread.fail(format!("The engine stopped: {}", text.unwrap_or_default()));
+                    for_thread.fail(translate_with(
+                        "The engine stopped: {}",
+                        text.unwrap_or_default(),
+                    ));
                 }
             }
             // Commands with an answer do not wait for ever: their senders are dropped here.
@@ -361,11 +365,11 @@ fn open(config: Config, shared: &Shared) -> Result<Game<'_>, Box<dyn Error>> {
     }
     let bank = config.soundfont.and_then(|path| {
         let bank = fs::read(path).ok().map(|data| SoundBank::new(&data))?;
-        bank.inspect_err(|e| shared.log(format!("instruments: {e}")))
+        bank.inspect_err(|e| shared.log(translate_with("instruments: {}", e)))
             .ok()
     });
     let device = nscript_host::open_device(bank);
-    let device = device.inspect_err(|e| shared.log(format!("no sound: {e}")));
+    let device = device.inspect_err(|e| shared.log(translate_with("no sound: {}", e)));
     let (sound, stream) = device.ok().unzip();
     let size = (engine.screen().width(), engine.screen().height());
     shared.change(|state| (state.width, state.height) = size);
@@ -472,7 +476,7 @@ impl Game<'_> {
             match sound.reopen() {
                 Ok(stream) => self.stream = Some(stream),
                 Err(e) => {
-                    self.shared.log(format!("no sound: {e}"));
+                    self.shared.log(translate_with("no sound: {}", &e));
                     self.sound = None;
                 }
             }
@@ -554,7 +558,7 @@ impl Game<'_> {
                 self.draw();
             }
             Err(e) => {
-                let message = format!("The picture cannot be shown: {e}");
+                let message = translate_with("The picture cannot be shown: {}", &e);
                 self.shared.log(message.clone());
                 self.shared.change(|state| state.message = Some(message));
             }
@@ -727,7 +731,9 @@ impl Game<'_> {
         self.engine.set_drawing(true);
         match is_restored {
             Ok(true) => {}
-            Ok(false) => self.shared.log("The kept place cannot be read.".into()),
+            Ok(false) => self
+                .shared
+                .log(translate("The kept place cannot be read.").into()),
             Err(e) => self.log_error(&e),
         }
         Ok(())

@@ -5,7 +5,7 @@
 use std::{error::Error, num::NonZeroU32, sync::Arc};
 
 use nscript_gpu::Screen as CardScreen;
-use nscript_host::View;
+use nscript_host::{View, translate_with};
 use nscript_render::{Rect, Surface};
 use softbuffer::Context;
 use winit::{event_loop::OwnedDisplayHandle, window::Window};
@@ -36,7 +36,10 @@ impl Screen {
         let output = match card {
             Some(Ok(screen)) => Output::Card(Box::new(screen)),
             Some(Err(e)) => {
-                eprintln!("drawing without a graphics card: {e}");
+                eprintln!(
+                    "{}",
+                    translate_with("drawing without a graphics card: {}", e)
+                );
                 memory(&display, &window)?
             }
             None => memory(&display, &window)?,
@@ -68,7 +71,7 @@ impl Screen {
                     self.window.request_redraw();
                     return Ok(());
                 }
-                Err(e) => eprintln!("the graphics card failed: {e}"),
+                Err(e) => eprintln!("{}", translate_with("the graphics card failed: {}", e)),
             }
             self.output = memory(&self.display, &self.window)?;
         }

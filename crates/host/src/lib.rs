@@ -2,6 +2,8 @@
 
 //! What the programs around the engine share: the desktop player and the phone apps.
 
+mod game;
+mod language;
 mod sound;
 mod view;
 
@@ -10,6 +12,8 @@ use std::error::Error;
 use nscript_engine::{Engine, Request};
 use nscript_script::ArgValue;
 
+pub use game::{holds_game, is_script_name};
+pub use language::{USAGE, set_language, translate, translate_with};
 pub use sound::{SoundPlayer, open_device};
 pub use view::View;
 

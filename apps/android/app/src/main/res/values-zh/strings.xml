@@ -1,0 +1,157 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+<resources>
+    <!-- For the messages of the engine. -->
+    <string name="language_code">zh</string>
+
+    <string name="games">游戏</string>
+    <string name="settings">设置</string>
+    <string name="add_game">添加游戏</string>
+    <string name="back">返回</string>
+    <string name="close">关闭</string>
+    <string name="cancel">取消</string>
+
+    <string name="empty_library">NScript 可以运行你自备的 NScripter 或 ONScripter 视觉小说。</string>
+    <string name="continue_game">继续</string>
+    <string name="about_game">关于%1$s</string>
+    <string name="stopped_at">上次停在 %1$s</string>
+    <string name="stopped_yesterday">昨天玩过</string>
+    <string name="stopped_on">上次停在 %1$s</string>
+    <string name="today">今天</string>
+    <string name="yesterday">昨天</string>
+    <string name="not_started">尚未开始</string>
+    <string name="script_error">无法读取脚本</string>
+    <string name="today_at">今天 %1$s</string>
+    <string name="yesterday_at">昨天 %1$s</string>
+    <string name="date_at">%1$s %2$s</string>
+    <string name="copying_name">正在复制 %1$s</string>
+    <string name="added_name">已添加 %1$s</string>
+    <string name="adding_failed">添加 %1$s 失败</string>
+
+    <string name="start_at_title">从标题画面开始</string>
+    <string name="start">开始</string>
+    <string name="saves">存档</string>
+    <string name="game_settings">此游戏的设置</string>
+    <string name="files">文件</string>
+    <string name="remove_game">移除游戏</string>
+    <string name="remove_title">移除 %1$s？</string>
+    <string name="remove_text">游戏及其存档将从本应用中删除。</string>
+    <string name="remove">移除</string>
+
+    <string name="choose_folder">选择文件夹</string>
+    <string name="choose_folder_text">“文件”应用中的游戏文件夹</string>
+    <string name="open_archive">打开压缩包</string>
+    <string name="open_archive_text">zip、7z 或 rar</string>
+    <string name="from_computer">从电脑发送</string>
+    <string name="from_computer_text">在电脑浏览器中打开网页，把游戏拖进去</string>
+    <string name="copied_into_app">游戏会复制到本应用中。</string>
+
+    <string name="preparing">正在准备</string>
+    <string name="copying_note">可以离开此画面，复制会继续进行。</string>
+    <string name="progress_of">%1$s / %2$s</string>
+    <string name="percent">%1$d%%</string>
+    <string name="copied_label">已复制</string>
+    <string name="copy_footnote">复制完成后可以删除原文件。卸载本应用时，Android 会一并删除其中的游戏，请先把存档发送到其他设备。</string>
+    <string name="stop_copying">停止复制</string>
+    <string name="no_space">可用空间不足。此游戏需要 %1$s。</string>
+    <string name="cannot_read">无法读取此文件。</string>
+
+    <string name="can_be_played">可以运行此游戏。</string>
+    <string name="check_script">脚本</string>
+    <string name="check_picture">画面</string>
+    <string name="check_size">大小</string>
+    <string name="check_archives">图像和声音</string>
+    <plurals name="archives">
+        <item quantity="other">%1$d 个封包</item>
+    </plurals>
+    <string name="loose_files">零散文件</string>
+    <string name="check_saves">文件夹中的存档</string>
+    <string name="saves_kept">存档会保留，可以读取。</string>
+    <string name="check_font">字体</string>
+    <string name="font_included">自带</string>
+    <string name="font_not_included">未自带</string>
+    <string name="font_note">将使用本应用的字体。</string>
+    <string name="picture_size">%1$d × %2$d</string>
+    <string name="play">开始游戏</string>
+    <string name="later">以后再说</string>
+
+    <string name="receive_hint">在同一网络中的电脑上，用浏览器打开此地址：</string>
+    <string name="no_network">请将手机连接到 Wi-Fi。</string>
+    <string name="receive_waiting">正在等待浏览器</string>
+    <string name="receive_connected">浏览器已连接</string>
+    <string name="receive_receiving">正在接收</string>
+    <string name="receive_stay">传送文件时请保持此画面打开。</string>
+    <string name="received">已收到的游戏</string>
+
+    <string name="loading">正在载入</string>
+    <string name="log">日志</string>
+    <string name="back_to_games">返回游戏列表</string>
+    <string name="log_empty">日志为空。</string>
+    <string name="control_games">游戏</string>
+    <string name="control_menu">游戏菜单</string>
+    <string name="control_auto">自动</string>
+    <string name="control_skip">快进</string>
+    <string name="control_older">回看</string>
+    <string name="control_hide">隐藏文字</string>
+    <string name="show_controls">显示按钮</string>
+    <string name="next_text">下一句</string>
+    <string name="game_picture">游戏画面</string>
+    <string name="older_empty">还没有可回看的文字。</string>
+    <string name="paused">已暂停</string>
+
+    <string name="last_place">上次的位置</string>
+    <string name="slot">存档 %1$d</string>
+    <string name="delete_slot">删除存档 %1$d</string>
+    <string name="delete_slot_title">删除存档 %1$d？</string>
+    <string name="delete_slot_text">删除后无法恢复。</string>
+    <string name="delete">删除</string>
+    <string name="send_saves">把存档发送到其他设备</string>
+    <string name="bring_saves">导入存档</string>
+    <string name="saves_format">存档采用 NScripter 和 ONScripter 的格式，可以在电脑上接着玩同一游戏。</string>
+    <string name="no_saves">还没有存档。</string>
+    <plurals name="saves_came">
+        <item quantity="other">已导入 %1$d 个存档文件。</item>
+    </plurals>
+
+    <string name="settings_for">%1$s 的设置</string>
+    <string name="section_text">文字</string>
+    <string name="show_text">竖屏时在画面下方显示文字</string>
+    <string name="text_size">画面下方文字的大小</string>
+    <string name="section_picture">画面</string>
+    <string name="smooth">平滑</string>
+    <string name="sharp">清晰像素</string>
+    <string name="section_skip">快进</string>
+    <string name="skip_game">按游戏设定</string>
+    <string name="skip_all">包括未读</string>
+    <string name="skip_read">仅已读</string>
+    <string name="section_side">画面旁的按钮</string>
+    <string name="side_both">两侧</string>
+    <string name="side_left">左侧</string>
+    <string name="side_right">右侧</string>
+    <string name="section_wrong">如果显示不正常</string>
+    <string name="encoding">文字编码</string>
+    <string name="encoding_automatic">自动</string>
+    <string name="encoding_automatic_found">自动（%1$s）</string>
+    <string name="section_help">帮助</string>
+    <string name="touch_help">触摸操作说明</string>
+    <string name="section_about">关于</string>
+    <string name="version">版本</string>
+    <string name="license">许可证</string>
+    <string name="source">源代码</string>
+    <string name="about_fonts">字体：BIZ UDGothic 和 Noto Sans SC，SIL Open Font License 1.1。音色库：TimGM6mb，GPL-2。</string>
+    <string name="font_licences">字体许可证</string>
+
+    <string name="help_title">触摸操作方法</string>
+    <string name="help_first">首次开始游戏前会显示此说明。</string>
+    <string name="help_tap">轻点</string>
+    <string name="help_tap_text">显示下一句。</string>
+    <string name="help_hold">按住</string>
+    <string name="help_hold_text">快进，松开手指即停止。</string>
+    <string name="help_two">双指轻点</string>
+    <string name="help_two_text">打开游戏菜单，相当于鼠标右键。</string>
+    <string name="help_swipe">向下滑动</string>
+    <string name="help_swipe_text">回看之前的文字。</string>
+    <string name="help_choice">滑动到选项</string>
+    <string name="help_choice_text">手指所在的选项会亮起，松开即可选择。点在小按钮旁边也有效。</string>
+    <string name="start_playing">开始游戏</string>
+</resources>

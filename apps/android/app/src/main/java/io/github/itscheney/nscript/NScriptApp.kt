@@ -2,6 +2,7 @@
 package io.github.itscheney.nscript
 
 import android.app.Application
+import android.content.res.Configuration
 import io.github.itscheney.nscript.add.Importer
 import io.github.itscheney.nscript.engine.Engine
 import io.github.itscheney.nscript.engine.Folders
@@ -31,6 +32,7 @@ class NScriptApp : Application() {
     override fun onCreate() {
         super.onCreate()
         Native.init(this)
+        chooseLanguage()
         folders = Folders(this)
         preferences = Preferences(this)
         importer = Importer(this)
@@ -40,5 +42,15 @@ class NScriptApp : Application() {
             Engine.callNow(request("tidy", "folders" to folders.json()))
             Unit
         }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        chooseLanguage()
+    }
+
+    /** The engine writes its messages in the language of the app. */
+    private fun chooseLanguage() {
+        Engine.callNow(request("language", "code" to getString(R.string.language_code)))
     }
 }

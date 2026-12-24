@@ -2,6 +2,7 @@
 
 //! Unpacks zip, 7z and rar archives.
 
+use nscript_host::{translate, translate_with};
 use std::{
     error::Error,
     fs::{self, File},
@@ -23,7 +24,7 @@ pub fn unpack(mut archive: File, folder: &Path, progress: Progress<'_>) -> Resul
         [b'P', b'K', ..] => unpack_zip(archive, folder, progress),
         [b'7', b'z', 0xbc, 0xaf, 0x27, 0x1c, ..] => unpack_7z(archive, folder, progress),
         [b'R', b'a', b'r', b'!', ..] => unpack_rar(archive, folder, progress),
-        _ => Err("This file is not a zip, 7z or rar archive.".into()),
+        _ => Err(translate("This file is not a zip, 7z or rar archive.").into()),
     }
 }
 
@@ -119,7 +120,8 @@ fn unpack_zip(archive: File, folder: &Path, progress: Progress<'_>) -> Result<()
         if file.is_dir() || is_clutter(name) {
             continue;
         }
-        let path = place(folder, name).ok_or_else(|| format!("Unsafe file name: {name}"))?;
+        let path =
+            place(folder, name).ok_or_else(|| translate_with("Unsafe file name: {}", name))?;
         counter.copy(&mut file, &path)?;
     }
     Ok(())
@@ -163,7 +165,7 @@ fn unpack_7z(archive: File, folder: &Path, progress: Progress<'_>) -> Result<()>
             return Ok(true);
         }
         let path = place(folder, name)
-            .ok_or_else(|| io::Error::other(format!("Unsafe file name: {name}")))?;
+            .ok_or_else(|| io::Error::other(translate_with("Unsafe file name: {}", name)))?;
         counter.copy(data, &path)?;
         Ok(true)
     })?;
@@ -187,7 +189,8 @@ fn unpack_rar(archive: File, folder: &Path, progress: Progress<'_>) -> Result<()
         if is_clutter(&name) {
             continue;
         }
-        let path = place(folder, &name).ok_or_else(|| format!("Unsafe file name: {name}"))?;
+        let path =
+            place(folder, &name).ok_or_else(|| translate_with("Unsafe file name: {}", &name))?;
         let mut out = Counted {
             file: create(&path)?,
             counter: &mut counter,

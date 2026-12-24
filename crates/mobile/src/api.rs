@@ -27,6 +27,7 @@ use crate::{
     receiver::Receiver,
     saves,
 };
+use nscript_host::translate;
 
 /// The longest that a call for a state waits for news.
 const MAX_WAIT_MS: u64 = 10_000;
@@ -47,6 +48,10 @@ struct Folders {
     rename_all_fields = "camelCase"
 )]
 enum Request {
+    /// Chooses the language of messages by its code.
+    Language {
+        code: String,
+    },
     /// All games.
     Library {
         folders: Folders,
@@ -245,7 +250,7 @@ impl Folders {
     fn places(&self, id: &str) -> Result<Places, String> {
         let places = Places::new(&self.games, &self.data, id);
         let places = places.filter(|places| places.game.is_dir());
-        places.ok_or_else(|| "This game is no longer there.".into())
+        places.ok_or_else(|| translate("This game is no longer there.").into())
     }
 }
 
@@ -254,12 +259,18 @@ fn receiver() -> MutexGuard<'static, Option<Receiver>> {
 }
 
 fn command(game: u64, command: Command) -> Result<Value, String> {
-    player(game).ok_or("This game is closed.")?.send(command);
+    player(game)
+        .ok_or_else(|| translate("This game is closed."))?
+        .send(command);
     Ok(Value::Null)
 }
 
 fn carry_out(request: Request) -> Result<Value, String> {
     match request {
+        Request::Language { code } => {
+            nscript_host::set_language(&code);
+            Ok(Value::Null)
+        }
         Request::Library { folders } => {
             value(library::games(&folders.games, &folders.data).map_err(text)?)
         }
@@ -299,7 +310,7 @@ fn carry_out(request: Request) -> Result<Value, String> {
         Request::ImportState { import } => value(
             IMPORTS
                 .get(import)
-                .ok_or("There is no such import.")?
+                .ok_or_else(|| translate("There is no such import."))?
                 .state(),
         ),
         Request::EndImport { import } => {
@@ -326,7 +337,7 @@ fn carry_out(request: Request) -> Result<Value, String> {
         Request::ReceiverState => value(
             receiver()
                 .as_ref()
-                .ok_or("Nothing is being received.")?
+                .ok_or_else(|| translate("Nothing is being received."))?
                 .state(),
         ),
         Request::StopReceiver => {
@@ -367,11 +378,19 @@ fn carry_out(request: Request) -> Result<Value, String> {
             revision,
             wait,
         } => {
-            let player = player(game).ok_or("This game is closed.")?;
+            let player = player(game).ok_or_else(|| translate("This game is closed."))?;
             value(player.state(revision, Duration::from_millis(wait.min(MAX_WAIT_MS))))
         }
-        Request::Pages { game } => value(player(game).ok_or("This game is closed.")?.pages()),
-        Request::Log { game } => value(player(game).ok_or("This game is closed.")?.log()),
+        Request::Pages { game } => value(
+            player(game)
+                .ok_or_else(|| translate("This game is closed."))?
+                .pages(),
+        ),
+        Request::Log { game } => value(
+            player(game)
+                .ok_or_else(|| translate("This game is closed."))?
+                .log(),
+        ),
         Request::Automatic { game, on } => command(game, Command::Automatic(on)),
         Request::Skip { game, on } => command(game, Command::Skip(on)),
         Request::Menu { game } => command(game, Command::Menu),
@@ -380,7 +399,7 @@ fn carry_out(request: Request) -> Result<Value, String> {
         Request::Smooth { game, on } => command(game, Command::Smooth(on)),
         Request::ClearMessage { game } => command(game, Command::ClearMessage),
         Request::Pause { game } => {
-            let player = player(game).ok_or("This game is closed.")?;
+            let player = player(game).ok_or_else(|| translate("This game is closed."))?;
             player.send_and_wait(Command::Pause);
             Ok(Value::Null)
         }

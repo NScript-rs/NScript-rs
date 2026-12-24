@@ -12,6 +12,7 @@ use std::{
 use serde::Serialize;
 
 use crate::{library, unpack};
+use nscript_host::translate;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -129,7 +130,7 @@ pub fn import(file: File, name: &str, game: &Path) -> Result<usize, Box<dyn Erro
     let count = result.and_then(|()| Ok(copy()?));
     _ = fs::remove_dir_all(&folder);
     match count? {
-        0 => Err("There are no saves of an NScripter game in this file.".into()),
+        0 => Err(translate("There are no saves of an NScripter game in this file.").into()),
         count => Ok(count),
     }
 }

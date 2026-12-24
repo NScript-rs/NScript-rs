@@ -62,6 +62,16 @@ sleep 3
 "$adb" shell am start -W -n $app/.MainActivity
 sleep 5
 picture 8-continue
+for language in zh-CN ja-JP; do
+    "$adb" shell cmd locale set-app-locales $app --locales $language
+    "$adb" shell am force-stop $app
+    "$adb" shell am start -W -n $app/.MainActivity
+    sleep 5
+    picture 9-library-$language
+    "$adb" shell input tap 1005 147
+    sleep 3
+    picture 9-settings-$language
+done
 "$adb" shell pidof $app
 "$adb" shell ls -R "/sdcard/Android/data/$app/files"
 if "$adb" logcat -d | grep -E "FATAL EXCEPTION|Fatal signal" -A20; then

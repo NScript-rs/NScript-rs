@@ -24,4 +24,5 @@ nscript-render = { path = "../render" }
 nscript-script = { path = "../script" }
 nscript-text = { path = "../text" }
 softbuffer = "0.4.8"
+sys-locale = "0.3.2"
 winit = "0.30.13"

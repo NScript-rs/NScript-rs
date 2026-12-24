@@ -34,6 +34,8 @@ final class AppModel: ObservableObject {
         guard !hasStarted else { return }
         hasStarted = true
         Paths.prepare()
+        let language = Bundle.main.preferredLocalizations.first ?? "en"
+        try? await Engine.run(["call": "language", "code": language])
         // Before anything is copied, as this deletes unfinished copies.
         try? await Engine.run(["call": "tidy", "folders": Paths.folders])
         await reload()

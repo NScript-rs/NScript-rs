@@ -20,6 +20,7 @@ use std::{
 use serde::Serialize;
 
 use crate::{library, unpack};
+use nscript_host::{translate, translate_with};
 
 type Result<T> = std::result::Result<T, Box<dyn Error + Send + Sync>>;
 
@@ -190,7 +191,7 @@ fn answer(shared: &Shared, stream: &TcpStream) -> Result<()> {
                 stream,
                 "403 Forbidden",
                 "text/plain",
-                "Open the page in the app again.",
+                translate("Open the page in the app again."),
             );
         }
         if code != shared.code {
@@ -199,7 +200,7 @@ fn answer(shared: &Shared, stream: &TcpStream) -> Result<()> {
                 kept.wrong_codes += 1;
             }
             drop(kept);
-            let text = "Please type the whole address that the app shows.";
+            let text = translate("Please type the whole address that the app shows.");
             return reply(stream, "404 Not Found", "text/plain", text);
         }
         kept.state.is_connected = true;
@@ -277,12 +278,12 @@ fn carry_out(
             Ok(String::new())
         }
         "file" | "archive" => {
-            let name = value("path").ok_or("The file has no name.")?;
+            let name = value("path").ok_or_else(|| translate("The file has no name."))?;
             let folder = shared
                 .lock()
                 .incoming
                 .clone()
-                .ok_or("Please start again.")?;
+                .ok_or_else(|| translate("Please start again."))?;
             {
                 let mut kept = shared.lock();
                 if kept.name.is_empty() {
@@ -299,7 +300,7 @@ fn carry_out(
             let path = match is_archive {
                 true => folder.join(".archive"),
                 false => unpack::place(&folder, &name)
-                    .ok_or_else(|| format!("Unsafe file name: {name}"))?,
+                    .ok_or_else(|| translate_with("Unsafe file name: {}", &name))?,
             };
             receive(shared, body, len, &path)?;
             if is_archive {
@@ -318,7 +319,10 @@ fn carry_out(
         "end" => {
             let (folder, name) = {
                 let mut kept = shared.lock();
-                let folder = kept.incoming.take().ok_or("Please start again.")?;
+                let folder = kept
+                    .incoming
+                    .take()
+                    .ok_or_else(|| translate("Please start again."))?;
                 (folder, kept.name.clone())
             };
             let result = library::adopt(&folder, &shared.games, &name);
@@ -349,12 +353,12 @@ fn receive(shared: &Shared, body: &mut dyn Read, len: u64, path: &Path) -> Resul
         let mut kept = shared.lock();
         kept.state.done += count as u64;
         if kept.has_stopped {
-            return Err("The app was closed.".into());
+            return Err(translate("The app was closed.").into());
         }
     }
     match received == len {
         true => Ok(()),
-        false => Err("The connection broke.".into()),
+        false => Err(translate("The connection broke.").into()),
     }
 }
 
@@ -402,7 +406,7 @@ mod tests {
         assert!(request(&receiver, "GET", "/", b"").starts_with("HTTP/1.1 404"));
         assert!(request(&receiver, "PUT", "/wrong/begin", b"").starts_with("HTTP/1.1 404"));
         assert!(!receiver.state().is_connected);
-        assert!(request(&receiver, "GET", &format!("/{code}"), b"").contains("<title>"));
+        assert!(request(&receiver, "GET", &format!("/{code}"), b"").contains("<title"));
         assert!(receiver.state().is_connected);
 
         let put =

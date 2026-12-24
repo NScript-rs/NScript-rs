@@ -53,9 +53,15 @@ Saves have the format of the original engines, so NScripter 3 and ONScripter can
 their saves can be loaded here. They go to the game folder unless `--saves <folder>` says
 otherwise.
 
+Without a folder, the program plays the game in the current folder or in its own. Its messages
+are in English, Simplified Chinese or Japanese, as the system is.
+
+The [releases](https://github.com/itsCheney/NScript-rs/releases) have programs for Windows, macOS
+and Linux.
+
 ## On a phone
 
-The apps need Android 9 or iOS 17. The [releases](https://github.com/itsCheney/NScript-rs/releases)
+The apps need Android 9 or iOS 17 and speak the same three languages. The [releases](https://github.com/itsCheney/NScript-rs/releases)
 have an APK for Android and an unsigned IPA for iPhones, which you sign with your own Apple ID.
 To build them yourself:
 

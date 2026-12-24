@@ -1,0 +1,157 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+<resources>
+    <!-- For the messages of the engine. -->
+    <string name="language_code">ja</string>
+
+    <string name="games">ゲーム</string>
+    <string name="settings">設定</string>
+    <string name="add_game">ゲームを追加</string>
+    <string name="back">戻る</string>
+    <string name="close">閉じる</string>
+    <string name="cancel">キャンセル</string>
+
+    <string name="empty_library">NScript は、お手持ちの NScripter・ONScripter 製ノベルゲームを遊ぶためのアプリです。</string>
+    <string name="continue_game">続きから</string>
+    <string name="about_game">%1$sについて</string>
+    <string name="stopped_at">%1$s に中断</string>
+    <string name="stopped_yesterday">昨日中断</string>
+    <string name="stopped_on">%1$s に中断</string>
+    <string name="today">今日</string>
+    <string name="yesterday">昨日</string>
+    <string name="not_started">未プレイ</string>
+    <string name="script_error">スクリプトを読めません</string>
+    <string name="today_at">今日 %1$s</string>
+    <string name="yesterday_at">昨日 %1$s</string>
+    <string name="date_at">%1$s %2$s</string>
+    <string name="copying_name">%1$s をコピー中</string>
+    <string name="added_name">%1$s を追加しました</string>
+    <string name="adding_failed">%1$s を追加できませんでした</string>
+
+    <string name="start_at_title">タイトル画面から始める</string>
+    <string name="start">はじめる</string>
+    <string name="saves">セーブデータ</string>
+    <string name="game_settings">このゲームの設定</string>
+    <string name="files">ファイル</string>
+    <string name="remove_game">ゲームを削除</string>
+    <string name="remove_title">%1$s を削除しますか？</string>
+    <string name="remove_text">ゲームとセーブデータがこのアプリから削除されます。</string>
+    <string name="remove">削除</string>
+
+    <string name="choose_folder">フォルダを選ぶ</string>
+    <string name="choose_folder_text">「ファイル」アプリにあるゲームのフォルダ</string>
+    <string name="open_archive">圧縮ファイルを開く</string>
+    <string name="open_archive_text">zip、7z、rar</string>
+    <string name="from_computer">パソコンから送る</string>
+    <string name="from_computer_text">パソコンのブラウザでページを開き、ゲームをドロップします</string>
+    <string name="copied_into_app">ゲームはこのアプリの中にコピーされます。</string>
+
+    <string name="preparing">準備中</string>
+    <string name="copying_note">この画面を離れてもコピーは続きます。</string>
+    <string name="progress_of">%1$s / %2$s</string>
+    <string name="percent">%1$d%%</string>
+    <string name="copied_label">コピー済み</string>
+    <string name="copy_footnote">コピーが終われば元のファイルは削除できます。アプリをアンインストールするとゲームも消えるため、先にセーブデータを別の端末へ送ってください。</string>
+    <string name="stop_copying">コピーを中止</string>
+    <string name="no_space">空き容量が足りません。このゲームには %1$s 必要です。</string>
+    <string name="cannot_read">ファイルを読めません。</string>
+
+    <string name="can_be_played">このゲームは遊べます。</string>
+    <string name="check_script">スクリプト</string>
+    <string name="check_picture">画面</string>
+    <string name="check_size">サイズ</string>
+    <string name="check_archives">画像と音声</string>
+    <plurals name="archives">
+        <item quantity="other">アーカイブ %1$d 個</item>
+    </plurals>
+    <string name="loose_files">個別のファイル</string>
+    <string name="check_saves">フォルダ内のセーブデータ</string>
+    <string name="saves_kept">そのまま残り、ロードできます。</string>
+    <string name="check_font">フォント</string>
+    <string name="font_included">付属</string>
+    <string name="font_not_included">なし</string>
+    <string name="font_note">アプリのフォントを使います。</string>
+    <string name="picture_size">%1$d × %2$d</string>
+    <string name="play">プレイ</string>
+    <string name="later">あとで</string>
+
+    <string name="receive_hint">同じネットワークのパソコンで、ブラウザからこのアドレスを開いてください：</string>
+    <string name="no_network">スマートフォンを Wi-Fi に接続してください。</string>
+    <string name="receive_waiting">ブラウザを待っています</string>
+    <string name="receive_connected">ブラウザが接続しました</string>
+    <string name="receive_receiving">受信中</string>
+    <string name="receive_stay">送信中はこの画面を開いたままにしてください。</string>
+    <string name="received">受け取ったゲーム</string>
+
+    <string name="loading">読み込み中</string>
+    <string name="log">ログ</string>
+    <string name="back_to_games">ゲーム一覧へ戻る</string>
+    <string name="log_empty">ログはありません。</string>
+    <string name="control_games">ゲーム</string>
+    <string name="control_menu">メニュー</string>
+    <string name="control_auto">オート</string>
+    <string name="control_skip">スキップ</string>
+    <string name="control_older">履歴</string>
+    <string name="control_hide">文字を消す</string>
+    <string name="show_controls">ボタンを表示</string>
+    <string name="next_text">次の文章</string>
+    <string name="game_picture">ゲーム画面</string>
+    <string name="older_empty">まだ履歴はありません。</string>
+    <string name="paused">一時停止中</string>
+
+    <string name="last_place">前回の場所</string>
+    <string name="slot">スロット %1$d</string>
+    <string name="delete_slot">スロット %1$d を削除</string>
+    <string name="delete_slot_title">スロット %1$d を削除しますか？</string>
+    <string name="delete_slot_text">削除したデータは元に戻せません。</string>
+    <string name="delete">削除</string>
+    <string name="send_saves">セーブデータを別の端末へ送る</string>
+    <string name="bring_saves">セーブデータを取り込む</string>
+    <string name="saves_format">セーブデータは NScripter・ONScripter と同じ形式なので、パソコンで同じゲームの続きを遊べます。</string>
+    <string name="no_saves">セーブデータはまだありません。</string>
+    <plurals name="saves_came">
+        <item quantity="other">セーブファイルを %1$d 個取り込みました。</item>
+    </plurals>
+
+    <string name="settings_for">%1$s の設定</string>
+    <string name="section_text">文章</string>
+    <string name="show_text">縦向きのとき画面の下に文章を表示</string>
+    <string name="text_size">画面の下の文章の大きさ</string>
+    <string name="section_picture">画面</string>
+    <string name="smooth">なめらか</string>
+    <string name="sharp">くっきり</string>
+    <string name="section_skip">スキップ</string>
+    <string name="skip_game">ゲームの設定どおり</string>
+    <string name="skip_all">未読も</string>
+    <string name="skip_read">既読のみ</string>
+    <string name="section_side">画面横のボタン</string>
+    <string name="side_both">両側</string>
+    <string name="side_left">左</string>
+    <string name="side_right">右</string>
+    <string name="section_wrong">表示がおかしいとき</string>
+    <string name="encoding">文字コード</string>
+    <string name="encoding_automatic">自動</string>
+    <string name="encoding_automatic_found">自動（%1$s）</string>
+    <string name="section_help">ヘルプ</string>
+    <string name="touch_help">タッチ操作の説明</string>
+    <string name="section_about">このアプリについて</string>
+    <string name="version">バージョン</string>
+    <string name="license">ライセンス</string>
+    <string name="source">ソースコード</string>
+    <string name="about_fonts">フォント：BIZ UDGothic、Noto Sans SC（SIL Open Font License 1.1）。音源：TimGM6mb（GPL-2）。</string>
+    <string name="font_licences">フォントのライセンス</string>
+
+    <string name="help_title">タッチ操作</string>
+    <string name="help_first">最初のゲームを始める前に表示されます。</string>
+    <string name="help_tap">タップ</string>
+    <string name="help_tap_text">次の文章へ進みます。</string>
+    <string name="help_hold">長押し</string>
+    <string name="help_hold_text">指を離すまでスキップします。</string>
+    <string name="help_two">2 本指でタップ</string>
+    <string name="help_two_text">右クリックと同じく、ゲームのメニューを開きます。</string>
+    <string name="help_swipe">下にスワイプ</string>
+    <string name="help_swipe_text">前の文章を表示します。</string>
+    <string name="help_choice">選択肢まで指を滑らせる</string>
+    <string name="help_choice_text">指の下の選択肢が光り、離すと決定します。小さなボタンは少し外れて押しても反応します。</string>
+    <string name="start_playing">ゲームを始める</string>
+</resources>

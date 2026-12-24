@@ -9,7 +9,7 @@ use std::{
     env,
     error::Error,
     fs,
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::ExitCode,
     sync::Arc,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
@@ -17,7 +17,7 @@ use std::{
 
 use nscript_audio::SoundBank;
 use nscript_engine::{Engine, Folder, Input, Key, Request, Waiting};
-use nscript_host::{SoundPlayer, View};
+use nscript_host::{SoundPlayer, USAGE, View, holds_game, translate, translate_with};
 use nscript_text::Font;
 use winit::{
     application::ApplicationHandler,
@@ -29,16 +29,6 @@ use winit::{
 };
 
 use crate::screen::Screen;
-
-const USAGE: &str = "\
-Usage: nscript [options] [game directory]
-
-  --fullscreen         start in full screen (F11 or Alt+Enter changes it)
-  --no-gpu             draw without the graphics card
-  --mute               open no audio device
-  --font <file>        font for games that have no default.ttf
-  --saves <folder>     where saves go, if not to the game directory
-  --soundfont <file>   instruments for MIDI music, in SF2 format";
 
 /// The shortest time between two pictures.
 const FRAME: Duration = Duration::from_millis(16);
@@ -81,6 +71,14 @@ impl Options {
                     options.directory = arg.into();
                     has_directory = true;
                 }
+            }
+        }
+        if !has_directory && !holds_game(&options.directory) {
+            // Some desktops start programs in the home folder.
+            let program = env::current_exe().ok();
+            let folder = program.as_deref().and_then(Path::parent);
+            if let Some(folder) = folder.filter(|folder| holds_game(folder)) {
+                options.directory = folder.into();
             }
         }
         Some(options)
@@ -258,7 +256,7 @@ impl ApplicationHandler for Player {
         if self.screen.is_none()
             && let Err(e) = self.open_window(event_loop)
         {
-            eprintln!("cannot open a window: {e}");
+            eprintln!("{}", translate_with("cannot open a window: {}", e));
             event_loop.exit();
         }
     }
@@ -272,7 +270,7 @@ impl ApplicationHandler for Player {
             }
             WindowEvent::RedrawRequested => {
                 if let Err(e) = self.draw() {
-                    eprintln!("cannot draw: {e}");
+                    eprintln!("{}", translate_with("cannot draw: {}", e));
                     event_loop.exit();
                 }
             }
@@ -354,7 +352,7 @@ fn run(options: Options) -> Result<(), Box<dyn Error>> {
     let font = match &options.font {
         Some(path) => {
             let font = Font::new(fs::read(path)?);
-            Some(font.ok_or_else(|| format!("{} is not a font", path.display()))?)
+            Some(font.ok_or_else(|| translate_with("{} is not a font", path.display()))?)
         }
         None => None,
     };
@@ -366,9 +364,10 @@ fn run(options: Options) -> Result<(), Box<dyn Error>> {
             .collect()
     })
     .map_err(|e| {
+        let place = options.directory.display();
         format!(
-            "cannot open the game in {}: {e}",
-            options.directory.display()
+            "{}: {e}",
+            translate_with("cannot open the game in {}", place)
         )
     })?;
     if let Some(saves) = options.saves {
@@ -383,7 +382,7 @@ fn run(options: Options) -> Result<(), Box<dyn Error>> {
         None
     } else {
         nscript_host::open_device(bank)
-            .inspect_err(|e| eprintln!("no sound: {e}"))
+            .inspect_err(|e| eprintln!("{}", translate_with("no sound: {}", e)))
             .ok()
     };
     let (sound, _stream) = device.unzip();
@@ -412,8 +411,9 @@ fn run(options: Options) -> Result<(), Box<dyn Error>> {
 }
 
 fn main() -> ExitCode {
+    nscript_host::set_language(&sys_locale::get_locale().unwrap_or_default());
     let Some(options) = Options::parse(env::args().skip(1)) else {
-        eprintln!("{USAGE}");
+        eprintln!("{}", translate(USAGE));
         keep_console_open();
         return ExitCode::from(2);
     };
@@ -431,7 +431,7 @@ fn main() -> ExitCode {
 /// can read the error.
 fn keep_console_open() {
     if cfg!(windows) {
-        eprintln!("Press Enter to close this window.");
+        eprintln!("{}", translate("Press Enter to close this window."));
         // Without a console there is nothing to wait for.
         _ = std::io::stdin().read_line(&mut String::new());
     }

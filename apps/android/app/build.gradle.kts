@@ -23,6 +23,9 @@ android {
         if (built.isNotEmpty()) ndk { abiFilters += built }
     }
 
+    // Lists the languages in the settings of the phone.
+    androidResources { generateLocaleConfig = true }
+
     signingConfigs {
         if (!keystore.isNullOrEmpty() && !keystorePassword.isNullOrEmpty()) {
             create("release") {
