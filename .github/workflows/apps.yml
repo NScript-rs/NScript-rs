@@ -242,7 +242,7 @@ jobs:
           path: out
           if-no-files-found: error
 
-  # Safari's engine is only complete on a Mac.
+  # Safari's engine is only complete on a Mac. GitHub often has no free Mac with an Apple chip, but Intel ones.
   web-try:
     needs: web
     strategy:
@@ -251,7 +251,7 @@ jobs:
         include:
           - { runner: ubuntu-24.04, browser: chromium }
           - { runner: ubuntu-24.04, browser: firefox }
-          - { runner: macos-26, browser: webkit }
+          - { runner: macos-15-intel, browser: webkit }
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
