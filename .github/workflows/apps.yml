@@ -275,6 +275,29 @@ jobs:
           name: web-pictures-${{ matrix.browser }}
           path: pictures
 
+  # https://itscheney.github.io/NScript-rs/
+  pages:
+    if: github.ref == 'refs/heads/main'
+    needs: [test, web, web-try]
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    concurrency: pages
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: web
+      - run: unzip -q NScript-web.zip
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: NScript-web
+      - id: deploy
+        uses: actions/deploy-pages@v4
+
   release:
     if: inputs.version != ''
     needs: [test, android, ios, desktop, web, web-try]

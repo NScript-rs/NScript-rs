@@ -77,7 +77,7 @@ GitHub builds both after each push. The workflow *Apps*, started by hand with a 
 
 ## In a browser
 
-The web version plays your own games in Safari 17, Chrome, Edge or Firefox, on phones and computers.
+The [web version](https://itscheney.github.io/NScript-rs/) plays your own games in Safari 17, Chrome, Edge or Firefox, on phones and computers.
 The games are copied into the browser's private storage and are not sent anywhere. To build it:
 
 ```sh
