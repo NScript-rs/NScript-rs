@@ -143,7 +143,7 @@
     <string name="license">License</string>
     <string name="license_name" translatable="false">GPL-2.0-or-later</string>
     <string name="source">Source code</string>
-    <string name="source_url" translatable="false">https://github.com/itsCheney/NScript-rs</string>
+    <string name="source_url" translatable="false">https://github.com/NScript-rs/NScript-rs</string>
     <string name="about_fonts">Fonts: BIZ UDGothic and Noto Sans SC under the SIL Open Font License 1.1. Instruments: TimGM6mb under GPL-2.</string>
     <string name="font_licences">Font licences</string>
 

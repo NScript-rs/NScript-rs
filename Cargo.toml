@@ -6,7 +6,7 @@ members = ["crates/*"]
 version = "0.1.1"
 edition = "2024"
 license = "GPL-2.0-or-later"
-repository = "https://github.com/itsCheney/NScript-rs"
+repository = "https://github.com/NScript-rs/NScript-rs"
 publish = false
 
 [workspace.lints.rust]

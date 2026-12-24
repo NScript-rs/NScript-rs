@@ -11,7 +11,7 @@ import {
 import { iosNote, showsIosNote } from './library.js';
 import { chooseLanguage } from './app.js';
 
-const SOURCE = 'https://github.com/itsCheney/NScript-rs';
+const SOURCE = 'https://github.com/NScript-rs/NScript-rs';
 const ENCODINGS = [null, 'Shift-JIS', 'GBK', 'UTF-8'];
 
 /** Buttons side by side, of which one is chosen. */

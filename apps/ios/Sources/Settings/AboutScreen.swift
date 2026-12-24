@@ -3,7 +3,7 @@
 import SwiftUI
 
 struct AboutScreen: View {
-    private let source = "https://github.com/itsCheney/NScript-rs"
+    private let source = "https://github.com/NScript-rs/NScript-rs"
 
     private var version: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""

@@ -275,7 +275,7 @@ jobs:
           name: web-pictures-${{ matrix.browser }}
           path: pictures
 
-  # https://itscheney.github.io/NScript-rs/
+  # https://nscript-rs.github.io/NScript-rs/
   pages:
     if: github.ref == 'refs/heads/main'
     needs: [test, web, web-try]

@@ -1,5 +1,5 @@
 NScript plays visual novels made for NScripter, ONScripter and Ponscripter.
-https://github.com/itsCheney/NScript-rs
+https://github.com/NScript-rs/NScript-rs
 
 English
   Put the program into the folder of a game and open it, or start it with the folder:
