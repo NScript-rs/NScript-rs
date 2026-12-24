@@ -42,6 +42,21 @@ page.on('console', (message) => console.log(message.text()));
 page.on('pageerror', (error) => console.log(`error: ${error.message}`));
 const picture = (what) => page.screenshot({ path: join(pictures, `${name}-${what}.png`) });
 
+/** Takes a picture, and looks whether the game has its colours there. */
+async function shows(what, wanted) {
+  const text = (await picture(what)).toString('base64');
+  const seen = await page.evaluate(async (data) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${data}`;
+    await image.decode();
+    const context = new OffscreenCanvas(1, 1).getContext('2d');
+    context.drawImage(image, -10, -200);
+    return [...context.getImageData(0, 0, 1, 1).data.slice(0, 3)];
+  }, text);
+  const isNear = seen.every((value, i) => Math.abs(value - wanted[i]) < 12);
+  assert.ok(isNear, `${what}: the picture has ${seen} instead of ${wanted}`);
+}
+
 try {
   await page.goto(`http://localhost:${server.address().port}/sub/`);
   await page.getByRole('button', { name: 'Add a game' }).first().click({ timeout: 20000 });
@@ -68,14 +83,15 @@ try {
   }, test);
 
   await state("state.waitsFor === 'button'");
-  await picture('title');
+  await shows('title', [0x1c, 0x23, 0x40]);
   const box = await page.locator('canvas').boundingBox();
   const tap = (x, y) => page.touchscreen.tap(box.x + (box.width * x) / 640, box.y + (box.height * y) / 480);
   await tap(310, 263);
   await state("state.page.includes('エンジン') && state.waitsFor === 'click'");
   await tap(300, 150);
   await state("state.page.includes('画面を軽く') && state.waitsFor === 'click'");
-  await picture('text');
+  // The window of the text darkens the background.
+  await shows('text', [25, 52, 70]);
 
   // What was played is still there after the page is opened again.
   await page.goBack();
@@ -85,7 +101,7 @@ try {
   // A game goes on at the start of the page.
   const { stage } = await state("state.page.includes('エンジン')");
   assert.equal(stage, 'playing');
-  await picture('continued');
+  await shows('continued', [25, 52, 70]);
   console.log(`${name}: played, left and went on`);
 } catch (error) {
   await picture('failed').catch(() => {});

@@ -27,8 +27,10 @@ let reported = 0;
 const log = (line) => console.log(line);
 
 const page = {
+  // The page shows the picture. Safari does not reliably show what a worker draws on a canvas
+  // of the page itself.
   show(at, width, height) {
-    if (!play?.canvas) return;
+    if (!play) return;
     const { canvas } = play;
     if (canvas.width !== width || canvas.height !== height) {
       canvas.width = width;
@@ -36,6 +38,8 @@ const page = {
     }
     const pixels = new Uint8ClampedArray(engine.memory.buffer, at, 4 * width * height);
     play.context.putImageData(new ImageData(pixels, width, height), 0, 0);
+    const picture = canvas.transferToImageBitmap();
+    postMessage({ picture }, [picture]);
   },
   progress(done, total) {
     if (performance.now() < reported + 100) return;
@@ -151,7 +155,7 @@ const wanted = (name) => fetchShared(name).catch((error) => {
   return null;
 });
 
-async function open(id, { canvas, port, rate, width, height, resumes, encoding, smooth, skipsNewText }) {
+async function open(id, { port, rate, width, height, resumes, encoding, smooth, skipsNewText }) {
   if (play) await close();
   const kind = encoding ?? call({ call: 'library' }).find((game) => game.id === id)?.encoding;
   const [japaneseFont, chineseFont, soundfont] = await Promise.all([
@@ -161,6 +165,7 @@ async function open(id, { canvas, port, rate, width, height, resumes, encoding, 
     rate ? wanted('TimGM6mb.sf2') : null,
   ]);
   setUp(rate);
+  const canvas = new OffscreenCanvas(1, 1);
   play = { canvas, port, rate, revision: 0, sent: 0, ahead: SOUND_AHEAD, gaps: 0, gapAt: 0 };
   play.context = canvas.getContext('2d', { alpha: false });
   play.game = call({

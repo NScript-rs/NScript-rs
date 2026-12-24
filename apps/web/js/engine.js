@@ -100,6 +100,9 @@ export class Engine {
       this.#waiting.delete(data.id);
       if (data.error) failed(this.#explain(data.error));
       else done(data.answer);
+    } else if (data.picture) {
+      if (this.session) this.session.show(data.picture);
+      else data.picture.close();
     } else if (data.state) {
       this.session?.update(data.state);
     } else if (data.progress) {
@@ -194,11 +197,10 @@ export class Engine {
     this.session = session;
     try {
       const port = await speaker.ready;
-      const picture = canvas.transferControlToOffscreen();
       const place = { width: canvas.clientWidth, height: canvas.clientHeight };
       const rate = port ? speaker.context.sampleRate : 0;
-      const all = { ...options, ...place, canvas: picture, port, rate };
-      await this.#send('open', [id, all], port ? [picture, port] : [picture]);
+      const all = { ...options, ...place, port, rate };
+      await this.#send('open', [id, all], port ? [port] : []);
       session.listen();
       return session;
     } catch (error) {
@@ -244,6 +246,8 @@ class Session extends EventTarget {
   #worker;
   #ask;
   #canvas;
+  #screen;
+  #picture = null;
   #speaker;
   #isPaused = false;
   #isOver = false;
@@ -255,7 +259,30 @@ class Session extends EventTarget {
     this.#worker = worker;
     this.#ask = ask;
     this.#canvas = canvas;
+    this.#screen = canvas.getContext('bitmaprenderer', { alpha: false });
     this.#speaker = speaker;
+  }
+
+  /** Shows a picture of the game. Only the last one before the browser draws matters. */
+  show(picture) {
+    if (this.#picture) this.#picture.close();
+    else requestAnimationFrame(() => this.#draw());
+    this.#picture = picture;
+  }
+
+  #draw() {
+    const picture = this.#picture;
+    this.#picture = null;
+    if (this.#isOver) {
+      picture.close();
+      return;
+    }
+    const { width, height } = picture;
+    if (this.#canvas.width !== width || this.#canvas.height !== height) {
+      this.#canvas.width = width;
+      this.#canvas.height = height;
+    }
+    this.#screen.transferFromImageBitmap(picture);
   }
 
   update(state) {
