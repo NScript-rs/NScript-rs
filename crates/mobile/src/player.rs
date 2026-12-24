@@ -1,25 +1,25 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-//! Plays one game on a thread of its own.
+//! Plays one game, on a thread of its own where there are threads.
+
+#[cfg_attr(target_family = "wasm", path = "player/here.rs")]
+mod thread;
 
 use std::{
     collections::VecDeque,
     error::Error,
     fs,
-    panic::{self, AssertUnwindSafe},
     path::PathBuf,
     sync::{
         Arc, Condvar, Mutex, MutexGuard, PoisonError,
-        mpsc::{self, Receiver, RecvTimeoutError, Sender},
+        mpsc::{self, Sender},
     },
-    thread::{self, JoinHandle},
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
-use cpal::{Stream, traits::StreamTrait};
 use nscript_audio::SoundBank;
 use nscript_engine::{Engine, Input, Request, Waiting};
-use nscript_host::{SoundPlayer, View};
+use nscript_host::{SoundPlayer, Stream, View};
 use nscript_render::{Surface, SurfaceKey, resize};
 use nscript_script::{ArgValue, Encoding};
 use nscript_text::Font;
@@ -31,6 +31,9 @@ use crate::{
     screen::{Screen, Target},
 };
 use nscript_host::{translate, translate_with};
+use thread::Runner;
+#[cfg(target_family = "wasm")]
+pub use thread::{render_sound, step};
 
 /// The shortest time between two pictures.
 const FRAME: Duration = Duration::from_millis(16);
@@ -164,6 +167,13 @@ pub enum Command {
     /// The right mouse button, which opens the menu of the game or goes back in it.
     Menu,
     HideText,
+    /// The mouse, in the same pixels as a touch.
+    Pointer {
+        x: f32,
+        y: f32,
+    },
+    /// A mouse button or a key.
+    Input(Input),
     /// A tap that is not on the picture.
     Next,
     Smooth(bool),
@@ -175,47 +185,20 @@ pub enum Command {
 
 /// A game that runs. It saves its place and stops when this is dropped.
 pub struct Player {
-    /// Always there until the drop.
-    commands: Option<Sender<Command>>,
-    thread: Option<JoinHandle<()>>,
+    runner: Runner,
     shared: Arc<Shared>,
 }
 
 impl Player {
     pub fn start(config: Config) -> Self {
         let shared = Arc::new(Shared::default());
-        let (commands, received) = mpsc::channel();
-        let for_thread = Arc::clone(&shared);
-        let thread = thread::Builder::new().name("game".into()).spawn(move || {
-            let play = AssertUnwindSafe(|| play(config, &received, &for_thread));
-            match panic::catch_unwind(play) {
-                Ok(Ok(())) => {}
-                Ok(Err(e)) => for_thread.fail(e.to_string()),
-                Err(panic) => {
-                    let text = panic.downcast_ref::<String>().cloned();
-                    let text = text.or_else(|| panic.downcast_ref::<&str>().map(|s| (*s).into()));
-                    for_thread.fail(translate_with(
-                        "The engine stopped: {}",
-                        text.unwrap_or_default(),
-                    ));
-                }
-            }
-            // Commands with an answer do not wait for ever: their senders are dropped here.
-            drop(received);
-        });
-        let thread = thread.inspect_err(|e| shared.fail(e.to_string())).ok();
-        Self {
-            commands: Some(commands),
-            thread,
-            shared,
-        }
+        let runner = Runner::start(config, &shared);
+        Self { runner, shared }
     }
 
     /// Does nothing if the game has ended.
     pub fn send(&self, command: Command) {
-        if let Some(commands) = &self.commands {
-            _ = commands.send(command);
-        }
+        self.runner.send(command);
     }
 
     /// Waits until the game has carried out a command that gives an answer.
@@ -229,6 +212,10 @@ impl Player {
     /// The state when it is newer than `revision`, or after the longest wait.
     pub fn state(&self, revision: u64, longest: Duration) -> State {
         let kept = self.shared.lock();
+        // Without threads nothing changes while one waits.
+        if cfg!(target_family = "wasm") {
+            return kept.state.clone();
+        }
         let is_old = |kept: &mut Kept| kept.state.revision <= revision;
         let result = self
             .shared
@@ -248,19 +235,10 @@ impl Player {
     }
 }
 
-impl Drop for Player {
-    fn drop(&mut self) {
-        self.commands = None;
-        if let Some(thread) = self.thread.take() {
-            _ = thread.join();
-        }
-    }
-}
-
-struct Game<'a> {
+struct Game {
     engine: Engine,
     places: Places,
-    shared: &'a Shared,
+    shared: Arc<Shared>,
     sound: Option<SoundPlayer>,
     stream: Option<Stream>,
     clock: Clock,
@@ -301,52 +279,7 @@ impl Clock {
     }
 }
 
-fn play(
-    config: Config,
-    commands: &Receiver<Command>,
-    shared: &Shared,
-) -> Result<(), Box<dyn Error>> {
-    let mut game = open(config, shared)?;
-    let mut last_drawn = Instant::now();
-    loop {
-        // Everything that has come, and then what comes until the game has something to do.
-        let first = match game.sleep(last_drawn) {
-            None => commands.recv().map_err(|_| RecvTimeoutError::Disconnected),
-            Some(time) => commands.recv_timeout(time),
-        };
-        match first {
-            Ok(command) => {
-                game.command(command);
-                while let Ok(command) = commands.try_recv() {
-                    game.command(command);
-                }
-                // Touches come often, but a picture needs its time.
-                if last_drawn.elapsed() < FRAME && !game.is_paused {
-                    continue;
-                }
-            }
-            Err(RecvTimeoutError::Timeout) => {}
-            Err(RecvTimeoutError::Disconnected) => break,
-        }
-        if game.is_paused {
-            continue;
-        }
-        last_drawn = Instant::now();
-        game.update();
-        if game.engine.waiting() == Waiting::Ended {
-            game.engine.save_globals();
-            shared.change(|state| state.stage = Stage::Ended);
-            return Ok(());
-        }
-        game.draw();
-        game.report();
-        game.keep_sometimes();
-    }
-    game.keep();
-    Ok(())
-}
-
-fn open(config: Config, shared: &Shared) -> Result<Game<'_>, Box<dyn Error>> {
+fn open(config: Config, shared: &Arc<Shared>) -> Result<Game, Box<dyn Error>> {
     let time = SystemTime::now().duration_since(UNIX_EPOCH);
     let seed = time.map_or(1, |time| time.as_nanos() as u64);
     let mut fonts = config.fonts;
@@ -377,7 +310,7 @@ fn open(config: Config, shared: &Shared) -> Result<Game<'_>, Box<dyn Error>> {
         engine,
         has_cover: config.places.cover().exists(),
         places: config.places,
-        shared,
+        shared: Arc::clone(shared),
         sound,
         stream,
         clock: Clock {
@@ -404,7 +337,7 @@ fn open(config: Config, shared: &Shared) -> Result<Game<'_>, Box<dyn Error>> {
     Ok(game)
 }
 
-impl Game<'_> {
+impl Game {
     /// How long there is nothing to do. `None` is until the next command.
     fn sleep(&self, last_drawn: Instant) -> Option<Duration> {
         if self.is_paused {
@@ -417,6 +350,20 @@ impl Game<'_> {
         let check = self.sound.as_ref().map(|_| SOUND_CHECK);
         let wait = wait.into_iter().chain(check).min();
         wait.map(|wait| wait.max(FRAME.saturating_sub(last_drawn.elapsed())))
+    }
+
+    /// Brings everything up to the present time. Returns whether the game goes on.
+    fn step(&mut self) -> bool {
+        self.update();
+        if self.engine.waiting() == Waiting::Ended {
+            self.engine.save_globals();
+            self.shared.change(|state| state.stage = Stage::Ended);
+            return false;
+        }
+        self.draw();
+        self.report();
+        self.keep_sometimes();
+        true
     }
 
     fn update(&mut self) {
@@ -497,6 +444,13 @@ impl Game<'_> {
                 x,
                 y,
             } => self.touch(phase, finger, x, y),
+            Command::Pointer { x, y } => {
+                let picture = self.engine.screen();
+                let size = (picture.width(), picture.height());
+                let (x, y) = self.view().to_game(size, x.into(), y.into());
+                self.engine.input(Input::Move { x, y });
+            }
+            Command::Input(input) => self.engine.input(input),
             Command::Screen(target, _done) => self.set_screen(target),
             Command::Automatic(on) => self.engine.set_automatic(on),
             Command::Skip(on) => self.engine.set_skipping(on),

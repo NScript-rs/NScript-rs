@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-//! Sound commands, and the audio device.
+//! Sound commands.
 //!
 //! The behaviour follows ogapee's ONScripter, Copyright (c) 2001-2020 Ogapee, except that the
 //! game does not stop while music fades.
@@ -13,10 +13,6 @@ use std::{
     },
 };
 
-use cpal::{
-    ErrorKind, FromSample, SampleFormat, SizedSample, Stream, StreamConfig,
-    traits::{DeviceTrait, HostTrait, StreamTrait},
-};
 use nscript_audio::{Frame, MidiPlayer, Mixer, Playback, Slot, SoundBank, Source, decode};
 use nscript_script::ArgValue;
 use nscript_video::Movie;
@@ -28,10 +24,10 @@ const LAST_CHANNEL: i32 = 49;
 pub type ReadFile<'a> = &'a mut dyn FnMut(&[u8]) -> Option<Vec<u8>>;
 
 pub struct SoundPlayer {
-    mixer: Arc<Mutex<Mixer>>,
-    rate: u32,
+    pub(crate) mixer: Arc<Mutex<Mixer>>,
+    pub(crate) rate: u32,
     /// Set when the audio device is gone.
-    is_lost: Arc<AtomicBool>,
+    pub(crate) is_lost: Arc<AtomicBool>,
     /// Instruments for MIDI music.
     bank: Option<SoundBank>,
     fade_in: u32,
@@ -56,71 +52,9 @@ impl SoundPlayer {
         self.is_lost.load(Relaxed)
     }
 
-    /// Plays on the device that is now the default one. Drop the old stream first.
-    pub fn reopen(&self) -> Result<Stream, Box<dyn Error>> {
-        let (device, format, mut config) = default_device()?;
-        config.sample_rate = self.rate;
-        self.is_lost.store(false, Relaxed);
-        self.open(&device, format, config)
-    }
-
-    fn open(
-        &self,
-        device: &cpal::Device,
-        format: SampleFormat,
-        config: StreamConfig,
-    ) -> Result<Stream, Box<dyn Error>> {
-        let stream = match format {
-            SampleFormat::F32 => self.open_stream::<f32>(device, config),
-            SampleFormat::I16 => self.open_stream::<i16>(device, config),
-            SampleFormat::I32 => self.open_stream::<i32>(device, config),
-            SampleFormat::U16 => self.open_stream::<u16>(device, config),
-            SampleFormat::U8 => self.open_stream::<u8>(device, config),
-            other => Err(format!("unsupported audio format {other}").into()),
-        }?;
-        stream.play()?;
-        Ok(stream)
-    }
-
-    fn open_stream<T: SizedSample + FromSample<f32>>(
-        &self,
-        device: &cpal::Device,
-        config: StreamConfig,
-    ) -> Result<Stream, Box<dyn Error>> {
-        let mixer = Arc::clone(&self.mixer);
-        let channels = usize::from(config.channels).max(1);
-        let mut frames = Vec::<Frame>::new();
-        let fill = move |out: &mut [T], _: &cpal::OutputCallbackInfo| {
-            frames.resize(out.len() / channels, [0.0; 2]);
-            mixer
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .render(&mut frames);
-            for (out, &[left, right]) in out.chunks_exact_mut(channels).zip(&frames) {
-                out.fill(T::EQUILIBRIUM);
-                match out {
-                    [one] => *one = T::from_sample((left + right) / 2.0),
-                    [first, second, ..] => {
-                        *first = T::from_sample(left);
-                        *second = T::from_sample(right);
-                    }
-                    [] => {}
-                }
-            }
-        };
-        let is_lost = Arc::clone(&self.is_lost);
-        let report = move |e: cpal::Error| {
-            eprintln!("sound: {e}");
-            if matches!(
-                e.kind(),
-                ErrorKind::DeviceNotAvailable
-                    | ErrorKind::StreamInvalidated
-                    | ErrorKind::BackendError
-            ) {
-                is_lost.store(true, Relaxed);
-            }
-        };
-        Ok(device.build_output_stream(config, fill, report, None)?)
+    /// Mixes the next piece of everything that plays.
+    pub fn render(&self, frames: &mut [Frame]) {
+        self.lock().render(frames);
     }
 
     /// `dwave` channels whose sound has come to its end since the last call.
@@ -325,23 +259,6 @@ fn split_loop_start(name: &[u8]) -> (f64, &[u8]) {
             .unwrap_or(0.0),
         &rest[end + 1..],
     )
-}
-
-/// Opens the default audio device. The sound stops when the stream is dropped.
-pub fn open_device(bank: Option<SoundBank>) -> Result<(SoundPlayer, Stream), Box<dyn Error>> {
-    let (device, format, config) = default_device()?;
-    let player = SoundPlayer::new(config.sample_rate, bank);
-    let stream = player.open(&device, format, config)?;
-    Ok((player, stream))
-}
-
-fn default_device() -> Result<(cpal::Device, SampleFormat, StreamConfig), Box<dyn Error>> {
-    let device = cpal::default_host()
-        .default_output_device()
-        .ok_or("no audio device")?;
-    let supported = device.default_output_config()?;
-    let format = supported.sample_format();
-    Ok((device, format, supported.into()))
 }
 
 #[cfg(test)]

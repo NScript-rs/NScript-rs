@@ -2,9 +2,9 @@
 
 //! Files that a game writes: saves and pictures of the screen.
 
-use std::{collections::HashMap, fs, io, path::PathBuf};
+use std::{collections::HashMap, fs, io, path::PathBuf, time::SystemTime};
 
-use chrono::{DateTime, Datelike, Local, Timelike};
+use chrono::{DateTime, Datelike, Timelike};
 use nscript_formats::GameDir;
 use nscript_render::{DecodedImage, decode_image};
 use nscript_script::Encoding;
@@ -29,6 +29,29 @@ pub struct LocalTime {
     pub hour: u32,
     pub minute: u32,
     pub second: u32,
+}
+
+#[cfg(not(target_family = "wasm"))]
+fn local(time: SystemTime) -> DateTime<chrono::Local> {
+    time.into()
+}
+
+/// Minutes from UTC to the local time. A program in a web page cannot find it out itself.
+#[cfg(target_family = "wasm")]
+static OFFSET: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
+
+/// Tells how many minutes the local time is ahead of UTC.
+#[cfg(target_family = "wasm")]
+pub fn set_utc_offset(minutes: i32) {
+    OFFSET.store(minutes, std::sync::atomic::Ordering::Relaxed);
+}
+
+#[cfg(target_family = "wasm")]
+fn local(time: SystemTime) -> DateTime<chrono::FixedOffset> {
+    let minutes = OFFSET.load(std::sync::atomic::Ordering::Relaxed);
+    let zone = chrono::FixedOffset::east_opt(minutes.saturating_mul(60));
+    let time = DateTime::<chrono::Utc>::from(time);
+    time.with_timezone(&zone.unwrap_or(chrono::Offset::fix(&chrono::Utc)))
 }
 
 /// Where a game keeps the files that it writes. Names are in the encoding of the script, may
@@ -94,7 +117,7 @@ impl Storage for Folder {
 
     fn saved_at(&mut self, name: &[u8]) -> Option<SaveTime> {
         let modified = fs::metadata(self.0.resolve(name)?).ok()?.modified().ok()?;
-        let time = DateTime::<Local>::from(modified);
+        let time = local(modified);
         Some(SaveTime {
             month: time.month(),
             day: time.day(),
@@ -104,7 +127,7 @@ impl Storage for Folder {
     }
 
     fn now(&mut self) -> Option<LocalTime> {
-        let time = Local::now();
+        let time = local(SystemTime::now());
         Some(LocalTime {
             year: u32::try_from(time.year()).ok()?,
             month: time.month(),

@@ -1,6 +1,6 @@
 [package]
 name = "nscript-mobile"
-description = "The part that the Android and iPhone apps share: games on the phone, touch and playing"
+description = "The part that the Android and iPhone apps and the web page share: games on the phone, touch and playing"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -14,7 +14,6 @@ crate-type = ["lib", "cdylib", "staticlib"]
 workspace = true
 
 [dependencies]
-cpal = "0.18.2"
 encoding_rs = "0.8"
 image = { version = "0.25.10", default-features = false, features = ["png"] }
 nscript-audio = { path = "../audio" }

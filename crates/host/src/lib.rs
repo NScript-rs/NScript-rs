@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-//! What the programs around the engine share: the desktop player and the phone apps.
+//! What the programs around the engine share: the desktop player, the phone apps and the web page.
 
+#[cfg_attr(target_family = "wasm", path = "page.rs")]
+mod device;
 mod game;
 mod language;
 mod sound;
@@ -12,9 +14,12 @@ use std::error::Error;
 use nscript_engine::{Engine, Request};
 use nscript_script::ArgValue;
 
+#[cfg(target_family = "wasm")]
+pub use device::set_page_rate;
+pub use device::{Stream, open_device};
 pub use game::{holds_game, is_script_name};
 pub use language::{USAGE, set_language, translate, translate_with};
-pub use sound::{SoundPlayer, open_device};
+pub use sound::SoundPlayer;
 pub use view::View;
 
 /// Tells the engine which sounds have come to their end.

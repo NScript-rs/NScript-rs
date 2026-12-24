@@ -20,11 +20,12 @@ use nscript_script::Encoding;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+#[cfg(not(target_family = "wasm"))]
+use crate::receiver::Receiver;
 use crate::{
     import::Import,
     library::{self, Places},
     player::{Command, Config, Player},
-    receiver::Receiver,
     saves,
 };
 use nscript_host::translate;
@@ -114,10 +115,13 @@ enum Request {
     },
 
     /// Takes games from a browser in the network.
+    #[cfg(not(target_family = "wasm"))]
     StartReceiver {
         folders: Folders,
     },
+    #[cfg(not(target_family = "wasm"))]
     ReceiverState,
+    #[cfg(not(target_family = "wasm"))]
     StopReceiver,
 
     /// Starts a game. The answer is a number for the following calls.
@@ -221,6 +225,7 @@ impl<T> Registry<T> {
 
 static PLAYERS: Registry<Player> = Registry::new();
 static IMPORTS: Registry<Import> = Registry::new();
+#[cfg(not(target_family = "wasm"))]
 static RECEIVER: Mutex<Option<Receiver>> = Mutex::new(None);
 
 /// A game that was opened.
@@ -254,6 +259,7 @@ impl Folders {
     }
 }
 
+#[cfg(not(target_family = "wasm"))]
 fn receiver() -> MutexGuard<'static, Option<Receiver>> {
     RECEIVER.lock().unwrap_or_else(PoisonError::into_inner)
 }
@@ -327,6 +333,7 @@ fn carry_out(request: Request) -> Result<Value, String> {
             path,
             name,
         } => value(library::adopt(&path, &folders.games, &name)?),
+        #[cfg(not(target_family = "wasm"))]
         Request::StartReceiver { folders } => {
             let mut receiver = receiver();
             // The old one lets go of its port first.
@@ -334,12 +341,14 @@ fn carry_out(request: Request) -> Result<Value, String> {
             let started = receiver.insert(Receiver::start(folders.games).map_err(text)?);
             value(started.state())
         }
+        #[cfg(not(target_family = "wasm"))]
         Request::ReceiverState => value(
             receiver()
                 .as_ref()
                 .ok_or_else(|| translate("Nothing is being received."))?
                 .state(),
         ),
+        #[cfg(not(target_family = "wasm"))]
         Request::StopReceiver => {
             *receiver() = None;
             Ok(Value::Null)

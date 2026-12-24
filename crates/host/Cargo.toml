@@ -11,9 +11,11 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-cpal = "0.18.2"
 nscript-audio = { path = "../audio" }
 nscript-engine = { path = "../engine" }
 nscript-render = { path = "../render" }
 nscript-script = { path = "../script" }
 nscript-video = { path = "../video" }
+
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+cpal = "0.18.2"

@@ -1419,7 +1419,6 @@ dependencies = [
 name = "nscript-mobile"
 version = "0.1.1"
 dependencies = [
- "cpal",
  "encoding_rs",
  "image",
  "jni",

@@ -9,7 +9,6 @@ use std::{
         Arc, Mutex, PoisonError,
         atomic::{AtomicBool, AtomicU64, Ordering::Relaxed},
     },
-    thread,
 };
 
 use serde::Serialize;
@@ -46,10 +45,15 @@ impl Import {
             .rsplit_once('.')
             .map_or(name, |(name, _)| name)
             .to_owned();
-        thread::spawn(move || {
+        let work = move || {
             let result = run(archive, &name, &games, &shared);
             *shared.result.lock().unwrap_or_else(PoisonError::into_inner) = Some(result);
-        });
+        };
+        #[cfg(not(target_family = "wasm"))]
+        std::thread::spawn(work);
+        // The page has no threads, but the engine is not on the one that shows the page.
+        #[cfg(target_family = "wasm")]
+        work();
         import
     }
 
@@ -83,6 +87,8 @@ fn run(
     let result = unpack(archive, &incoming, &mut |done, total| {
         shared.done.store(done, Relaxed);
         shared.total.store(total, Relaxed);
+        #[cfg(target_family = "wasm")]
+        crate::web::report_progress(done, total);
         !shared.is_cancelled.load(Relaxed)
     });
     let result = result.map_err(|e| e.to_string());
