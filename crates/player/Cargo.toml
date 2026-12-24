@@ -15,14 +15,13 @@ path = "src/main.rs"
 workspace = true
 
 [dependencies]
-cpal = "0.18.2"
 fontdb = "0.23"
 nscript-audio = { path = "../audio" }
 nscript-engine = { path = "../engine" }
 nscript-gpu = { path = "../gpu" }
+nscript-host = { path = "../host" }
 nscript-render = { path = "../render" }
 nscript-script = { path = "../script" }
 nscript-text = { path = "../text" }
-nscript-video = { path = "../video" }
 softbuffer = "0.4.8"
 winit = "0.30.13"

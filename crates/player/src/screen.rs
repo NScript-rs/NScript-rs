@@ -5,11 +5,10 @@
 use std::{error::Error, num::NonZeroU32, sync::Arc};
 
 use nscript_gpu::Screen as CardScreen;
+use nscript_host::View;
 use nscript_render::{Rect, Surface};
 use softbuffer::Context;
 use winit::{event_loop::OwnedDisplayHandle, window::Window};
-
-use crate::view::View;
 
 pub struct Screen {
     pub window: Arc<Window>,

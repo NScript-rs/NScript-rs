@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Add a game to your phone</title>
+<style>
+  :root { color-scheme: light dark; --bg: #ebefed; --card: #fff; --ink: #14201c; --sub: #52615b; --accent: #0b6651; --on: #fff }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0f1512; --card: #1b2420; --ink: #e3ece7; --sub: #a5b3ac; --accent: #86dcc1; --on: #00382b }
+  }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: var(--bg); color: var(--ink); font: 16px/1.5 system-ui, sans-serif }
+  main { width: min(34rem, 100% - 4rem); padding: 2rem; border-radius: 1.25rem; background: var(--card) }
+  h1 { margin: 0 0 .5rem; font-size: 1.5rem }
+  p { margin: .5rem 0; color: var(--sub) }
+  #drop { margin: 1.5rem 0; padding: 2rem 1rem; border: 2px dashed var(--sub); border-radius: 1rem; text-align: center }
+  #drop.over { border-color: var(--accent) }
+  button { margin: .25rem; padding: .7rem 1.2rem; border: 0; border-radius: 2rem; background: var(--accent); color: var(--on); font: inherit; font-weight: 600; cursor: pointer }
+  progress { width: 100%; accent-color: var(--accent) }
+  [hidden] { display: none !important }
+</style>
+<main>
+  <h1>Add a game to your phone</h1>
+  <p>Drop the folder of a game here, or its zip, 7z or rar file. Keep the app open on the phone.</p>
+  <div id="drop">
+    <button id="folder">Choose a folder</button>
+    <button id="archive">Choose an archive</button>
+  </div>
+  <progress id="bar" max="1" value="0" hidden></progress>
+  <p id="status" role="status"></p>
+</main>
+<input id="folderInput" type="file" webkitdirectory hidden>
+<input id="archiveInput" type="file" accept=".zip,.7z,.rar" hidden>
+<script>
+const $ = id => document.getElementById(id);
+const base = location.pathname.replace(/\/$/, '');
+let busy = false;
+
+function put(url, body, sent) {
+  return new Promise((resolve, reject) => {
+    const request = new XMLHttpRequest();
+    request.open('PUT', base + url);
+    request.upload.onprogress = e => sent(e.loaded);
+    request.onload = () => request.status === 200 ? resolve(request.responseText) : reject(new Error(request.responseText));
+    request.onerror = () => reject(new Error('The phone does not answer. Is the app still open?'));
+    request.send(body);
+  });
+}
+
+async function send(files) {
+  if (busy || !files.length) return;
+  busy = true;
+  $('bar').hidden = false;
+  $('drop').hidden = true;
+  try {
+    const total = files.reduce((sum, f) => sum + f.file.size, 0);
+    const isArchive = files.length === 1 && /\.(zip|7z|rar)$/i.test(files[0].path);
+    await put('/begin?total=' + total, '', () => {});
+    let done = 0;
+    for (const { path, file } of files) {
+      $('status').textContent = 'Sending ' + path;
+      const url = (isArchive ? '/archive' : '/file') + '?path=' + encodeURIComponent(path);
+      await put(url, file, sent => $('bar').value = (done + sent) / (total || 1));
+      done += file.size;
+    }
+    $('status').textContent = 'The phone is putting the game in its place.';
+    $('bar').removeAttribute('value');
+    const title = await put('/end', '', () => {});
+    $('status').textContent = title + ' is on your phone. You can send another one.';
+  } catch (e) {
+    $('status').textContent = e.message;
+  }
+  $('bar').hidden = true;
+  $('bar').value = 0;
+  $('drop').hidden = false;
+  busy = false;
+}
+
+async function walk(entry, path, out) {
+  if (entry.isFile) {
+    out.push({ path: path + entry.name, file: await new Promise((ok, no) => entry.file(ok, no)) });
+    return;
+  }
+  const reader = entry.createReader();
+  for (;;) {
+    const some = await new Promise((ok, no) => reader.readEntries(ok, no));
+    if (!some.length) break;
+    for (const one of some) await walk(one, path + entry.name + '/', out);
+  }
+}
+
+$('folder').onclick = () => $('folderInput').click();
+$('archive').onclick = () => $('archiveInput').click();
+$('folderInput').onchange = e => send([...e.target.files].map(file => ({ path: file.webkitRelativePath, file })));
+$('archiveInput').onchange = e => send([...e.target.files].map(file => ({ path: file.name, file })));
+addEventListener('dragover', e => { e.preventDefault(); $('drop').classList.add('over'); });
+addEventListener('dragleave', () => $('drop').classList.remove('over'));
+addEventListener('drop', async e => {
+  e.preventDefault();
+  $('drop').classList.remove('over');
+  const entries = [...e.dataTransfer.items].map(item => item.webkitGetAsEntry()).filter(Boolean);
+  const files = [];
+  for (const entry of entries) await walk(entry, '', files);
+  send(files);
+});
+</script>
+</html>

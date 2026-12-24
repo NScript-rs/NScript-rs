@@ -4,8 +4,6 @@
 
 mod font;
 mod screen;
-mod sound;
-mod view;
 
 use std::{
     env,
@@ -19,7 +17,7 @@ use std::{
 
 use nscript_audio::SoundBank;
 use nscript_engine::{Engine, Folder, Input, Key, Request, Waiting};
-use nscript_script::ArgValue;
+use nscript_host::{SoundPlayer, View};
 use nscript_text::Font;
 use winit::{
     application::ApplicationHandler,
@@ -30,7 +28,7 @@ use winit::{
     window::{Fullscreen, Window, WindowId},
 };
 
-use crate::{screen::Screen, sound::SoundPlayer, view::View};
+use crate::screen::Screen;
 
 const USAGE: &str = "\
 Usage: nscript [options] [game directory]
@@ -145,10 +143,7 @@ impl Player {
 
     fn update(&mut self) {
         let now = self.start.elapsed().as_millis() as u64;
-        let finished = self.sound.as_mut().map(SoundPlayer::take_finished_channels);
-        for channel in finished.unwrap_or_default() {
-            self.engine.sound_ended(channel);
-        }
+        nscript_host::report_finished_sounds(&mut self.engine, &mut self.sound);
         for _ in 0..MAX_ERRORS {
             match self.engine.update(now) {
                 Ok(()) => break,
@@ -161,46 +156,19 @@ impl Player {
     }
 
     fn carry_out(&mut self, request: Request) {
-        let result = match request {
+        let rest = nscript_host::carry_out_sound(&mut self.engine, &mut self.sound, request);
+        let result = rest.and_then(|rest| rest.map_or(Ok(()), |rest| self.carry_out_rest(rest)));
+        if let Err(e) = result {
+            eprintln!("line {}: {e}", self.engine.vm().line());
+        }
+    }
+
+    fn carry_out_rest(&mut self, request: Request) -> Result<(), Box<dyn Error>> {
+        match request {
             Request::Title(title) => {
                 self.title = self.engine.decode(&title);
                 if let Some(Screen { window, .. }) = &self.screen {
                     window.set_title(&self.title);
-                }
-                Ok(())
-            }
-            Request::Sound { command, args } => {
-                let result = match &mut self.sound {
-                    Some(sound) => {
-                        sound.command(command, &args, &mut |name| self.engine.read_file(name))
-                    }
-                    None => Ok(()),
-                };
-                // Otherwise a script could wait for ever for the end of a sound.
-                if let (true, true, Some(ArgValue::Int(channel))) = (
-                    self.sound.is_none() || result.is_err(),
-                    command.starts_with("dwave"),
-                    args.first(),
-                ) {
-                    self.engine.sound_ended(channel.value);
-                }
-                result
-            }
-            Request::ButtonSound { channel, file } => match &mut self.sound {
-                Some(sound) => {
-                    sound.play_channel(channel, &file, &mut |name| self.engine.read_file(name))
-                }
-                None => Ok(()),
-            },
-            Request::MovieSound { file, is_loop } => {
-                match (&mut self.sound, self.engine.read_file(&file)) {
-                    (Some(sound), Some(data)) => sound.play_movie(data, is_loop),
-                    _ => Ok(()),
-                }
-            }
-            Request::MovieEnd => {
-                if let Some(sound) = &mut self.sound {
-                    sound.end_movie();
                 }
                 Ok(())
             }
@@ -211,9 +179,6 @@ impl Player {
             }
             Request::MoveCursor { x, y } => self.move_cursor(x, y),
             other => Err(format!("not supported yet: {other:?}").into()),
-        };
-        if let Err(e) = result {
-            eprintln!("line {}: {e}", self.engine.vm().line());
         }
     }
 
@@ -417,7 +382,7 @@ fn run(options: Options) -> Result<(), Box<dyn Error>> {
     let device = if options.mute {
         None
     } else {
-        sound::open_device(bank)
+        nscript_host::open_device(bank)
             .inspect_err(|e| eprintln!("no sound: {e}"))
             .ok()
     };

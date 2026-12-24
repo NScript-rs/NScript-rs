@@ -12,6 +12,7 @@
 //!
 //! The behaviour follows ogapee's ONScripter, Copyright (c) 2001-2020 Ogapee.
 
+mod app;
 mod args;
 mod assets;
 mod buttons;
@@ -38,5 +39,6 @@ mod text;
 
 pub use assets::Assets;
 pub use engine::{Engine, Request, Waiting};
+pub use game::Description;
 pub use input::{Input, Key};
 pub use storage::{Folder, LocalTime, MemoryStorage, SaveTime, Storage};

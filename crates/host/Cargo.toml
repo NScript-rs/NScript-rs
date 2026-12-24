@@ -1,0 +1,19 @@
+[package]
+name = "nscript-host"
+description = "What every program that shows a game needs: its sound, and the place of its picture"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+cpal = "0.18.2"
+nscript-audio = { path = "../audio" }
+nscript-engine = { path = "../engine" }
+nscript-render = { path = "../render" }
+nscript-script = { path = "../script" }
+nscript-video = { path = "../video" }

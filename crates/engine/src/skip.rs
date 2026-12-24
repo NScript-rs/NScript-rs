@@ -24,6 +24,8 @@ pub(crate) struct Skips {
     /// Line of the last wait for a button that skipping could have passed, if no text came after
     /// it.
     pub passed_wait: Option<usize>,
+    /// The player's own rule in the place of the game's: whether new text is skipped.
+    rule: Option<bool>,
     trap: Trap,
 }
 
@@ -35,8 +37,16 @@ impl Default for Skips {
             to_page_end: false,
             page_for_line: None,
             passed_wait: None,
+            rule: None,
             trap: Trap::default(),
         }
+    }
+}
+
+impl Skips {
+    pub fn set_rule(&mut self, skips_new: bool) {
+        self.rule = Some(skips_new);
+        self.read.get_or_insert_default();
     }
 }
 
@@ -155,8 +165,14 @@ impl Engine {
         if read.len() <= byte {
             read.resize(byte + 1, 0);
         }
-        if read[byte] & bit == 0 && self.skips.stops_at_new {
+        let stops = self
+            .skips
+            .rule
+            .map_or(self.skips.stops_at_new, |skips| !skips);
+        if read[byte] & bit == 0 && stops {
             self.skipping = false;
+            // Holding the key passes over everything, unless the player wants otherwise.
+            self.control_held &= self.skips.rule.is_none();
         }
         read[byte] |= bit;
     }

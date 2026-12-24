@@ -510,7 +510,7 @@ impl Engine {
     }
 
     /// Skips waits and shortens effects.
-    pub(crate) fn is_skipping(&self) -> bool {
+    pub fn is_skipping(&self) -> bool {
         self.skipping || self.control_held
     }
 
@@ -780,7 +780,7 @@ impl Engine {
         self.set_page_time();
     }
 
-    fn stop_automatic(&mut self) {
+    pub(crate) fn stop_automatic(&mut self) {
         self.text_settings.automatic = false;
         self.set_page_time();
     }

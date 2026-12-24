@@ -13,3 +13,5 @@ mod screen;
 pub use canvas::GpuCanvas;
 pub use gpu::{Gpu, GpuError};
 pub use screen::Screen;
+/// For making a surface that [`Screen::from_surface`] takes.
+pub use wgpu;

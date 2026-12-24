@@ -30,7 +30,18 @@ impl Screen {
         let window = instance
             .create_surface(window)
             .map_err(|e| GpuError::Unavailable(e.to_string()))?;
-        let gpu = Gpu::open(&instance, Some(&window), software)?;
+        Self::from_surface(&instance, window, width, height, software)
+    }
+
+    /// As [`Screen::new`], for a surface that was made in another way.
+    pub fn from_surface(
+        instance: &wgpu::Instance,
+        window: wgpu::Surface<'static>,
+        width: u32,
+        height: u32,
+        software: bool,
+    ) -> Result<Self, GpuError> {
+        let gpu = Gpu::open(instance, Some(&window), software)?;
         let formats = window.get_capabilities(&gpu.0.adapter).formats;
         // Pictures are blended and shown as they are stored, without conversion.
         let format = formats.into_iter().find(|f| {
@@ -62,6 +73,11 @@ impl Screen {
     /// The card that shows the window, for making canvases.
     pub fn gpu(&self) -> &Gpu {
         &self.gpu
+    }
+
+    /// Whether enlarged pictures are smooth, as they are at first, or show their pixels.
+    pub fn set_smooth(&mut self, smooth: bool) {
+        self.scaler.sampler = sampler(&self.gpu, smooth);
     }
 
     /// Follows a new window size in pixels. Sizes of 0 are ignored.
@@ -145,11 +161,6 @@ impl Scaler {
             multiview_mask: None,
             cache: None,
         });
-        let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
-            mag_filter: wgpu::FilterMode::Linear,
-            min_filter: wgpu::FilterMode::Linear,
-            ..Default::default()
-        });
         let place = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("place"),
             size: 16,
@@ -158,7 +169,7 @@ impl Scaler {
         });
         Self {
             pipeline,
-            sampler,
+            sampler: sampler(gpu, true),
             place,
             picture: None,
         }
@@ -243,6 +254,18 @@ impl Scaler {
         }
         queue.submit([encoder.finish()]);
     }
+}
+
+fn sampler(gpu: &Gpu, smooth: bool) -> wgpu::Sampler {
+    let filter = match smooth {
+        true => wgpu::FilterMode::Linear,
+        false => wgpu::FilterMode::Nearest,
+    };
+    gpu.0.device.create_sampler(&wgpu::SamplerDescriptor {
+        mag_filter: filter,
+        min_filter: wgpu::FilterMode::Linear,
+        ..Default::default()
+    })
 }
 
 fn layout(stride: u32) -> wgpu::TexelCopyBufferLayout {

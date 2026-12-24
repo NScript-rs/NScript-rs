@@ -21,6 +21,7 @@ use nscript_vm::{Place, Result, SavedFrame};
 
 use crate::{
     Engine, Request,
+    app::MAX_FINISHED,
     args::Args,
     effect::Effect,
     engine::{Wait, area_of},
@@ -39,7 +40,7 @@ const PAGES: usize = 16;
 
 pub(crate) struct Saving {
     /// The state that the next save writes.
-    point: Option<Box<Slot>>,
+    pub point: Option<Box<Slot>>,
     /// `saveon`: new pages change `point`.
     enabled: bool,
     /// `autosaveoff`: the script decides by itself, with `savepoint`.
@@ -48,6 +49,10 @@ pub(crate) struct Saving {
     pub page_is_new: bool,
     /// The pages before this one, the oldest first.
     pub pages: Vec<Vec<u8>>,
+    /// Pages that the application has not taken yet.
+    pub finished: Vec<Vec<u8>>,
+    /// The `game` command has run.
+    pub has_started: bool,
     pub bars: BTreeMap<u32, Bar>,
     pub numbers: BTreeMap<u32, Number>,
     /// The font that `rubyon` names. It only matters to saves.
@@ -74,6 +79,8 @@ impl Default for Saving {
             manual: false,
             page_is_new: true,
             pages: Vec::new(),
+            finished: Vec::new(),
+            has_started: false,
             bars: BTreeMap::new(),
             numbers: BTreeMap::new(),
             ruby_font: Vec::new(),
@@ -150,6 +157,7 @@ impl Engine {
             "filelog" => self.saving.keeps_file_log = true,
             "labellog" => self.saving.keeps_label_log = true,
             "game" => {
+                self.saving.has_started = true;
                 self.load_globals()?;
                 self.load_logs();
                 self.load_read_log();
@@ -205,7 +213,11 @@ impl Engine {
         self.saving.page_is_new = true;
         let page = self.text.page();
         if !page.is_empty() {
-            let page = page.iter().copied().filter(|&b| b != 0).collect();
+            let page: Vec<u8> = page.iter().copied().filter(|&b| b != 0).collect();
+            if self.saving.finished.len() == MAX_FINISHED {
+                self.saving.finished.remove(0);
+            }
+            self.saving.finished.push(page.clone());
             self.saving.pages.push(page);
             let extra = self
                 .saving
@@ -222,7 +234,7 @@ impl Engine {
         self.plan_lua("savepoint", Purpose::SavePoint, Vec::new());
     }
 
-    fn format(&self) -> Format {
+    pub(crate) fn save_format(&self) -> Format {
         match self.vm.dialect().is_ponscripter() {
             true => Format::PONSCRIPTER,
             false => Format::ORIGINAL,
@@ -284,7 +296,7 @@ impl Engine {
         let Some(slot) = &self.saving.point else {
             return false;
         };
-        let data = slot.write(self.format(), title);
+        let data = slot.write(self.save_format(), title);
         let name = self.slot_name(number);
         self.plan_lua("save", Purpose::Save, vec![Value::Number(number.into())]);
         self.save_globals();
@@ -297,21 +309,28 @@ impl Engine {
         let Some(data) = self.files.storage.read(&name) else {
             return Ok(false);
         };
-        let (slot, format) = match Slot::read(&data, &self.limits()) {
+        if !self.load_data(&data)? {
+            return Ok(false);
+        }
+        self.plan_lua("load", Purpose::Load, vec![Value::Number(number.into())]);
+        if let Some(label) = self.saving.load_routine.clone() {
+            self.vm.gosub(&label)?;
+        }
+        Ok(true)
+    }
+
+    /// Goes on from the contents of a save file. Returns whether they could be read.
+    pub(crate) fn load_data(&mut self, data: &[u8]) -> Result<bool> {
+        let (slot, format) = match Slot::read(data, &self.limits()) {
             Ok((slot, format, _)) => (slot, format),
             Err(e) => {
-                let name = self.decode(&name);
                 self.requests
-                    .push(Request::Warning(format!("cannot load {name}: {e}")));
+                    .push(Request::Warning(format!("cannot load this game: {e}")));
                 return Ok(false);
             }
         };
         self.apply(slot, format)?;
         self.lua.forget_interrupted();
-        self.plan_lua("load", Purpose::Load, vec![Value::Number(number.into())]);
-        if let Some(label) = self.saving.load_routine.clone() {
-            self.vm.gosub(&label)?;
-        }
         Ok(true)
     }
 
@@ -396,7 +415,7 @@ impl Engine {
     fn capture(&self) -> Slot {
         let is_ponscripter = self.vm.dialect().is_ponscripter();
         let limits = self.limits();
-        let mut slot = Slot::new(&limits, self.format());
+        let mut slot = Slot::new(&limits, self.save_format());
         let names = &self.saving.names;
 
         let style = self.text.style();
@@ -732,7 +751,7 @@ impl Engine {
 
 /// The text of a page without its colours (`0x0b`, then `#RRGGBB`), which only this engine
 /// writes down.
-fn plain_page(page: &[u8]) -> Vec<u8> {
+pub(crate) fn plain_page(page: &[u8]) -> Vec<u8> {
     let mut parts = page.split(|&b| b == 0x0b);
     let mut plain = parts.next().unwrap_or_default().to_vec();
     parts.for_each(|part| plain.extend_from_slice(part.get(7..).unwrap_or_default()));

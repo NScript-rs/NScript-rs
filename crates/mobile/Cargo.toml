@@ -1,0 +1,36 @@
+[package]
+name = "nscript-mobile"
+description = "The part that the Android and iPhone apps share: games on the phone, touch and playing"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["lib", "cdylib", "staticlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+cpal = "0.18.2"
+encoding_rs = "0.8"
+image = { version = "0.25.10", default-features = false, features = ["png"] }
+nscript-audio = { path = "../audio" }
+nscript-engine = { path = "../engine" }
+nscript-gpu = { path = "../gpu" }
+nscript-host = { path = "../host" }
+nscript-render = { path = "../render" }
+nscript-script = { path = "../script" }
+nscript-text = { path = "../text" }
+rar-reader = "0.1.0"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sevenz-rust2 = { version = "0.30.0", default-features = false, features = ["bzip2", "deflate", "ppmd"] }
+zip = { version = "9.10.1", default-features = false, features = ["bzip2", "deflate", "deflate64", "lzma"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.22.5"
+ndk = "0.9.0"
+ndk-context = "0.1.1"
