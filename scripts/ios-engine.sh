@@ -5,6 +5,8 @@
 set -eu
 cd "$(dirname "$0")/.."
 export IPHONEOS_DEPLOYMENT_TARGET=17.0
+export CFLAGS_aarch64_apple_ios="-include $PWD/scripts/ios-lua.h"
+export CFLAGS_aarch64_apple_ios_sim=$CFLAGS_aarch64_apple_ios
 libraries=
 headers=$(mktemp -d)
 cp crates/mobile/include/nscript.h "$headers"
