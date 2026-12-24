@@ -27,6 +27,7 @@ picture() {
 }
 "$adb" install -r "$apk"
 "$adb" shell settings put system accelerometer_rotation 0
+"$adb" shell settings put secure immersive_mode_confirmations confirmed
 "$adb" shell am start -W -n $app/.MainActivity
 sleep 6
 picture 1-empty
@@ -41,29 +42,26 @@ picture 2-library
 "$adb" shell am start -W -n $app/.MainActivity --es open demo
 sleep 10
 picture 3-title
-# The screen is 1080 wide and the game 640. The first tap closes the help about touches.
-"$adb" shell input tap 540 2150
-sleep 2
-picture 4-after-help
+# The screen is 1080 wide and the game 640.
 "$adb" shell input tap 540 580
 sleep 4
-picture 5-story
+picture 4-story
 "$adb" shell input tap 540 300
 sleep 3
-picture 6-next
+picture 5-next
 "$adb" shell settings put system user_rotation 1
 sleep 5
-picture 7-sideways
+picture 6-sideways
 "$adb" shell input keyevent KEYCODE_BACK
 sleep 3
-picture 8-menu
+picture 7-menu
 "$adb" shell input keyevent KEYCODE_HOME
 sleep 3
 "$adb" shell settings put system user_rotation 0
 "$adb" shell am force-stop $app
 "$adb" shell am start -W -n $app/.MainActivity
 sleep 5
-picture 9-continue
+picture 8-continue
 "$adb" shell pidof $app
 "$adb" shell ls -R "/sdcard/Android/data/$app/files"
 if "$adb" logcat -d | grep -E "FATAL EXCEPTION|Fatal signal" -A20; then
