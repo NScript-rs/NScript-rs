@@ -17,7 +17,7 @@ android {
         minSdk = 28
         targetSdk = 36
         versionCode = System.getenv("VERSION_CODE")?.toInt() ?: 1
-        versionName = "0.1.0"
+        versionName = "0.1.1"
         // Only the processors for which the engine was built. Libraries bring more.
         val built = file("src/main/jniLibs").list().orEmpty()
         if (built.isNotEmpty()) ndk { abiFilters += built }

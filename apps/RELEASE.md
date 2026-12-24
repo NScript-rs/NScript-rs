@@ -1,4 +1,8 @@
-The first release of NScript. NScript plays visual novels made for NScripter, ONScripter and Ponscripter. It comes without games: add your own. The programs speak English, Simplified Chinese and Japanese, as your device does.
+New in this version:
+- On phones, touching the text no longer opens the backlog by accident. Small buttons beside the text must be touched exactly, and only a quick swipe down shows older text.
+- In games that use the mouse wheel, a button wait that runs out of time no longer counts as the wheel.
+
+NScript plays visual novels made for NScripter, ONScripter and Ponscripter. It comes without games: add your own. The programs speak English, Simplified Chinese and Japanese, as your device does.
 
 **Android** (9 or newer, 64-bit ARM): download `NScript-android.apk` on the phone and open it. Android asks once whether the browser may install apps.
 

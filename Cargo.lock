@@ -1353,7 +1353,7 @@ dependencies = [
 
 [[package]]
 name = "nscript-audio"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "rustysynth",
  "symphonia",
@@ -1361,7 +1361,7 @@ dependencies = [
 
 [[package]]
 name = "nscript-engine"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "chrono",
  "encoding_rs",
@@ -1378,7 +1378,7 @@ dependencies = [
 
 [[package]]
 name = "nscript-formats"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "bzip2",
  "encoding_rs",
@@ -1386,7 +1386,7 @@ dependencies = [
 
 [[package]]
 name = "nscript-gpu"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "bytemuck",
  "nscript-render",
@@ -1396,7 +1396,7 @@ dependencies = [
 
 [[package]]
 name = "nscript-host"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "cpal",
  "nscript-audio",
@@ -1408,7 +1408,7 @@ dependencies = [
 
 [[package]]
 name = "nscript-lua"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "encoding_rs",
  "mlua",
@@ -1417,7 +1417,7 @@ dependencies = [
 
 [[package]]
 name = "nscript-mobile"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "cpal",
  "encoding_rs",
@@ -1444,7 +1444,7 @@ dependencies = [
 
 [[package]]
 name = "nscript-player"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "fontdb",
  "nscript-audio",
@@ -1461,7 +1461,7 @@ dependencies = [
 
 [[package]]
 name = "nscript-render"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "bytemuck",
  "image",
@@ -1469,11 +1469,11 @@ dependencies = [
 
 [[package]]
 name = "nscript-saves"
-version = "0.1.0"
+version = "0.1.1"
 
 [[package]]
 name = "nscript-script"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "encoding_rs",
  "nscript-formats",
@@ -1481,7 +1481,7 @@ dependencies = [
 
 [[package]]
 name = "nscript-text"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "encoding_rs",
  "nscript-render",
@@ -1491,7 +1491,7 @@ dependencies = [
 
 [[package]]
 name = "nscript-video"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "nscript-audio",
  "nscript-render",
@@ -1499,7 +1499,7 @@ dependencies = [
 
 [[package]]
 name = "nscript-vm"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "encoding_rs",
  "nscript-formats",
