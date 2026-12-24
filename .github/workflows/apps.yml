@@ -275,28 +275,33 @@ jobs:
           name: web-pictures-${{ matrix.browser }}
           path: pictures
 
-  # https://nscript-rs.github.io/NScript-rs/
-  pages:
+  # Puts the tested page on the branch `web-build`. The repository NScript-rs/web publishes it from there
+  # as https://nscript-rs.github.io/web/.
+  web-build:
     if: github.ref == 'refs/heads/main'
     needs: [test, web, web-try]
     runs-on: ubuntu-24.04
     permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
-    concurrency: pages
+      contents: write
+    concurrency: web-build
     steps:
       - uses: actions/download-artifact@v4
         with:
           name: web
-      - run: unzip -q NScript-web.zip
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: NScript-web
-      - id: deploy
-        uses: actions/deploy-pages@v4
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          unzip -q NScript-web.zip
+          cd NScript-web
+          echo "$GITHUB_SHA" >commit.txt
+          git init -q -b web-build
+          git add -A
+          git -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -q -m "Web version of $GITHUB_SHA"
+          gh auth setup-git
+          # The branch only ever holds the newest page.
+          git push -q --force "https://github.com/$GITHUB_REPOSITORY.git" web-build
 
   release:
     if: inputs.version != ''
