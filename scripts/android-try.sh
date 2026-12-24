@@ -68,7 +68,7 @@ for language in zh-CN ja-JP; do
     "$adb" shell am start -W -n $app/.MainActivity
     sleep 5
     picture 9-library-$language
-    "$adb" shell input tap 1005 147
+    "$adb" shell input tap 1005 213
     sleep 3
     picture 9-settings-$language
 done
