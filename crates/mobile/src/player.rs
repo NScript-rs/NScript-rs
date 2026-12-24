@@ -19,9 +19,8 @@ use std::{
 use cpal::{Stream, traits::StreamTrait};
 use nscript_audio::SoundBank;
 use nscript_engine::{Engine, Input, Request, Waiting};
-use nscript_gpu::Screen;
 use nscript_host::{SoundPlayer, View};
-use nscript_render::{Rect, Surface, SurfaceKey, resize};
+use nscript_render::{Surface, SurfaceKey, resize};
 use nscript_script::{ArgValue, Encoding};
 use nscript_text::Font;
 use serde::Serialize;
@@ -29,7 +28,7 @@ use serde::Serialize;
 use crate::{
     gestures::{Gestures, Phase, Situation, Touch},
     library::{self, Places},
-    screen::{self, Target},
+    screen::{Screen, Target},
 };
 
 /// The shortest time between two pictures.
@@ -549,12 +548,9 @@ impl Game<'_> {
             return;
         };
         self.place = (target.width, target.height, target.scale);
-        match screen::open(target) {
+        match Screen::open(target, self.smooth) {
             Ok(screen) => {
-                self.screen = screen;
-                if let Some(screen) = &mut self.screen {
-                    screen.set_smooth(self.smooth);
-                }
+                self.screen = Some(screen);
                 self.draw();
             }
             Err(e) => {
@@ -571,13 +567,10 @@ impl Game<'_> {
         if self.shown.as_ref() == Some(&key) {
             return;
         }
-        let view = self.view();
-        let area = [view.x, view.y, view.width, view.height].map(|n| n as i32);
-        let area = Rect::new(area[0], area[1], area[2], area[3]);
         let Some(screen) = &mut self.screen else {
             return;
         };
-        match screen.show_surface(self.engine.screen(), area) {
+        match screen.show(self.engine.screen()) {
             Ok(true) => self.shown = Some(key),
             // Try again with the next picture.
             Ok(false) => {}

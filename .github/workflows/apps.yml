@@ -1,14 +1,17 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 #
-# Tests the workspace and builds the phone apps. A tag such as v0.1.0 also makes a release.
+# Tests the workspace and builds the phone apps. Started by hand with a
+# version, it also makes a draft of a release, which a person publishes.
 name: Apps
 
 on:
   push:
     branches: [main, "claude/**"]
-    tags: ["v*"]
     paths-ignore: ["**.md"]
   workflow_dispatch:
+    inputs:
+      version:
+        description: Version for the draft of a release, such as v0.1.0
 
 permissions:
   contents: read
@@ -60,6 +63,7 @@ jobs:
         env:
           KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          VERSION: ${{ inputs.version }}
           VERSION_CODE: ${{ github.run_number }}
         run: |
           if [ -n "$KEYSTORE" ]; then
@@ -74,7 +78,7 @@ jobs:
           if [ -n "$KEYSTORE" ]; then
               "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs "$apk"
               cp "$apk" "$GITHUB_WORKSPACE/out/NScript-android.apk"
-          elif [ "$GITHUB_REF_TYPE" = tag ]; then
+          elif [ -n "$VERSION" ]; then
               echo "::error::The signing key is missing"
               exit 1
           else
@@ -146,7 +150,7 @@ jobs:
           path: pictures
 
   release:
-    if: github.ref_type == 'tag'
+    if: inputs.version != ''
     needs: [test, android, ios]
     runs-on: ubuntu-24.04
     permissions:
@@ -160,8 +164,10 @@ jobs:
           path: out
       - env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
         run: |
           cd out
           sha256sum * >SHA256SUMS.txt
-          gh release create "$GITHUB_REF_NAME" --verify-tag --title "NScript $GITHUB_REF_NAME" \
+          # GitHub makes the tag when the draft is published.
+          gh release create "$VERSION" --draft --target "$GITHUB_SHA" --title "NScript $VERSION" \
               --notes-file ../apps/RELEASE.md ./*

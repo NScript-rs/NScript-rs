@@ -8,6 +8,9 @@ out=$2
 app=io.github.itscheney.nscript
 image="system-images;android-34;default;x86_64"
 mkdir -p "$out"
+# Its two tools do not agree on where to look by themselves.
+export ANDROID_AVD_HOME="${ANDROID_AVD_HOME:-$HOME/.android/avd}"
+mkdir -p "$ANDROID_AVD_HOME"
 tools=$ANDROID_HOME/cmdline-tools/latest/bin
 [ -w /dev/kvm ] || sudo chmod 666 /dev/kvm
 yes | "$tools/sdkmanager" --install "$image" emulator platform-tools >/dev/null
@@ -15,7 +18,8 @@ echo no | "$tools/avdmanager" create avd --force -n try -k "$image" -d pixel_6 >
 adb=$ANDROID_HOME/platform-tools/adb
 "$ANDROID_HOME/emulator/emulator" -avd try -no-window -no-audio -no-boot-anim -no-snapshot \
     -gpu swiftshader_indirect >"$out/emulator.txt" 2>&1 &
-trap '"$adb" logcat -d >"$out/log.txt" || true; "$adb" emu kill || true' EXIT
+emulator=$!
+trap 'timeout 20 "$adb" logcat -d >"$out/log.txt" || true; kill $emulator || true; "$adb" kill-server || true' EXIT
 timeout 300 "$adb" wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done'
 
 picture() {

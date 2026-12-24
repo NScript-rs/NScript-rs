@@ -65,7 +65,8 @@ ANDROID_NDK_ROOT=<ndk folder> scripts/android-engine.sh # then open apps/android
 scripts/ios-engine.sh                                   # on a Mac, then: cd apps/ios && xcodegen
 ```
 
-GitHub builds both after each push, and makes a release from a tag such as `v0.1.0`.
+GitHub builds both after each push. The workflow *Apps*, started by hand with a version such as
+`v0.1.0`, also makes a draft of a release.
 
 ## Lua
 

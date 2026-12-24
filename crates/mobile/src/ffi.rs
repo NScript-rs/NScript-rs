@@ -59,13 +59,15 @@ pub unsafe extern "C" fn nscript_set_layer(
     height: u32,
     scale: f32,
 ) {
-    use crate::screen::{Layer, Target, Window};
+    use crate::screen::{Target, Window};
 
     let Some(player) = api::player(game) else {
         return;
     };
-    let target = (!layer.is_null()).then(|| Target {
-        window: Window::Layer(Layer(layer)),
+    // SAFETY: the caller promises a layer.
+    let window = std::ptr::NonNull::new(layer).and_then(|layer| unsafe { Window::new(layer) });
+    let target = window.map(|window| Target {
+        window,
         width,
         height,
         scale,

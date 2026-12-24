@@ -14,12 +14,7 @@ use jni::{
 };
 use ndk::native_window::NativeWindow;
 
-use crate::{
-    api,
-    ffi::nscript_touch,
-    player::Command,
-    screen::{Target, Window},
-};
+use crate::{api, ffi::nscript_touch, player::Command, screen::Target};
 
 /// Tells the audio library about the app. It must be the first call.
 #[unsafe(no_mangle)]
@@ -95,7 +90,7 @@ pub extern "system" fn Java_io_github_itscheney_nscript_Native_setSurface<'a>(
             })
             .flatten();
         let target = window.map(|window| Target {
-            window: Window::Android(window),
+            window,
             width: width.max(1) as u32,
             height: height.max(1) as u32,
             scale,
