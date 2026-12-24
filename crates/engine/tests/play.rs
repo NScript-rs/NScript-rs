@@ -173,6 +173,14 @@ fn custom_choices() {
     assert_eq!(game.int(2), 2);
 }
 
+/// -2 is the wheel in games that ask for it, and opens their log.
+#[test]
+fn late_buttons_are_not_the_wheel() {
+    let mut game = Game::new("usewheel\n", "*start\nbtntime 300:btnwait %0\nclick");
+    assert_eq!(game.after(300), Waiting::Click);
+    assert_eq!(game.int(0), -5);
+}
+
 #[test]
 fn sprite_buttons() {
     let body = "*start\nlsp 1,\":/2,0,3;>20,10,#ff0000#0000ff\",10,10\nlsp 2,\">5,5,#00ff00\",300,300\n\

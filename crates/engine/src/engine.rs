@@ -509,6 +509,12 @@ impl Engine {
         Ok(())
     }
 
+    /// Whether the buttons are around a text, and a click beside them goes on.
+    pub fn waits_in_text(&self) -> bool {
+        let any_click = matches!(self.wait, Wait::Button { any_click, .. } if any_click);
+        any_click && !self.menu_is_open()
+    }
+
     /// Skips waits and shortens effects.
     pub fn is_skipping(&self) -> bool {
         self.skipping || self.control_held

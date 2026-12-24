@@ -658,7 +658,8 @@ impl Engine {
         }
         self.button_wait_start = self.now;
         let mut time = self.button_time.filter(|&t| t >= 0);
-        let mut late_number = -2;
+        // -2 would be the wheel, with which many games open their log.
+        let mut late_number = if self.uses_wheel { -5 } else { -2 };
         if any_click && time.is_none() {
             time = self.text_settings.time_for_page();
             late_number = 0;

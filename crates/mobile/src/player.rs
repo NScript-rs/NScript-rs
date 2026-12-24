@@ -529,6 +529,7 @@ impl Game<'_> {
         };
         let situation = Situation {
             buttons,
+            in_text: self.engine.waits_in_text(),
             in_menu: self.engine.menu_is_open(),
             automatic: self.engine.is_automatic(),
             pixels_per_point: scale * self.place.2,

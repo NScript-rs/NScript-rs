@@ -12,6 +12,8 @@ const TWO_FINGER_TAP_MS: u64 = 600;
 /// A finger that moves less than this rests, in points.
 const REST: f32 = 12.0;
 const SWIPE: f32 = 48.0;
+/// A slower movement is a finger that has drifted.
+const SWIPE_MS: u64 = 500;
 /// A tap this near to a button counts as a tap on it.
 const NEAR: f32 = 22.0;
 
@@ -38,6 +40,9 @@ pub struct Touch {
 pub struct Situation {
     /// Where its buttons and choices are, if it waits for one.
     pub buttons: Vec<Rect>,
+    /// The game shows text, and a click beside the buttons goes on. They are small ones around
+    /// the text then, for its log or to save.
+    pub in_text: bool,
     /// A page of the right-click menu is open.
     pub in_menu: bool,
     pub automatic: bool,
@@ -155,15 +160,18 @@ impl Gestures {
             return vec![Input::Skip(false)];
         }
         let at = (touch.x, touch.y);
-        if let Some(button) = near_button(at, game) {
+        // Around the text, only a touch that began on a button means one.
+        if let Some(button) = near_button(at, game).filter(|_| finger.pressed || !game.in_text) {
             return vec![pointer(button), Input::Click];
         }
         if !finger.has_moved {
-            return vec![pointer(at), Input::Click];
+            return vec![pointer(finger.start), Input::Click];
         }
         // A finger that slid off a button changed its mind.
         let (dx, dy) = (at.0 - finger.start.0, at.1 - finger.start.1);
-        let is_swipe = dy.abs() > SWIPE * game.pixels_per_point && dy.abs() > 2.0 * dx.abs();
+        let is_swipe = now < finger.since + SWIPE_MS
+            && dy.abs() > SWIPE * game.pixels_per_point
+            && dy.abs() > 2.0 * dx.abs();
         match is_swipe && !finger.pressed {
             true if dy > 0.0 => vec![Input::WheelUp],
             // Outside the old pages this would turn the page, which a tap does.
@@ -194,8 +202,10 @@ fn pointer((x, y): (f32, f32)) -> Input {
     }
 }
 
-/// The place itself if it is on a button, or the nearest place on a button that is near.
+/// The place itself if it is on a button, or the nearest place on a button that is near. A tap
+/// on the text must not open the log because its button is near, so there it has to be exact.
 fn near_button((x, y): (f32, f32), game: &Situation) -> Option<(f32, f32)> {
+    let near = if game.in_text { 0.0 } else { NEAR };
     let nearest = game.buttons.iter().filter(|b| b.w > 0 && b.h > 0).map(|b| {
         let clamp =
             |at: f32, start: i32, size: i32| at.clamp(start as f32, (start + size) as f32 - 1.0);
@@ -209,7 +219,7 @@ fn near_button((x, y): (f32, f32), game: &Situation) -> Option<(f32, f32)> {
     });
     nearest
         .min_by(|a, b| a.1.total_cmp(&b.1))
-        .filter(|&(_, distance)| distance <= NEAR * game.pixels_per_point)
+        .filter(|&(_, distance)| distance <= near * game.pixels_per_point)
         .map(|(place, _)| place)
 }
 
@@ -278,6 +288,41 @@ mod tests {
         assert_eq!(swipe(10.0, 40.0, &game), []);
         game.in_menu = true;
         assert_eq!(swipe(90.0, 10.0, &game), [Input::WheelDown]);
+    }
+
+    #[test]
+    fn slow_movements_are_no_swipes() {
+        let (mut g, game) = (Gestures::default(), game(&[]));
+        g.touch(touch(Phase::Down, 0, 50.0, 10.0), 0, &game);
+        g.touch(touch(Phase::Move, 0, 50.0, 90.0), 300, &game);
+        assert_eq!(g.touch(touch(Phase::Up, 0, 50.0, 90.0), 900, &game), []);
+    }
+
+    #[test]
+    fn buttons_around_the_text() {
+        let mut game = game(&[Rect::new(100, 100, 20, 10)]);
+        game.in_text = true;
+        let mut g = Gestures::default();
+        // A tap on the text just above the button goes on.
+        g.touch(touch(Phase::Down, 0, 105.0, 95.0), 0, &game);
+        let tap = g.touch(touch(Phase::Up, 0, 105.0, 95.0), 50, &game);
+        assert_eq!(tap, [Input::Move { x: 105, y: 95 }, Input::Click]);
+        // Resting there skips, and lifting only ends that.
+        g.touch(touch(Phase::Down, 0, 105.0, 95.0), 100, &game);
+        assert_eq!(g.tick(600), Some(Input::Skip(true)));
+        let up = g.touch(touch(Phase::Up, 0, 105.0, 105.0), 900, &game);
+        assert_eq!(up, [Input::Skip(false)]);
+        // Sliding onto it from the text means nothing.
+        g.touch(touch(Phase::Down, 0, 105.0, 60.0), 1000, &game);
+        g.touch(touch(Phase::Move, 0, 105.0, 105.0), 1100, &game);
+        let up = g.touch(touch(Phase::Up, 0, 105.0, 105.0), 1200, &game);
+        assert_eq!(up, []);
+        // The button itself still works.
+        let place = Input::Move { x: 105, y: 105 };
+        let down = g.touch(touch(Phase::Down, 0, 105.0, 105.0), 2000, &game);
+        assert_eq!(down, [place, Input::MouseDown]);
+        let up = g.touch(touch(Phase::Up, 0, 105.0, 105.0), 2050, &game);
+        assert_eq!(up, [place, Input::Click]);
     }
 
     #[test]
