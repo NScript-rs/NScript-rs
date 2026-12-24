@@ -2,7 +2,9 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 #
 # Plays the demo game in an iPhone simulator and takes pictures: ios-try.sh <app> <folder>
-# The tests of the app do the playing. They must have been built before.
+# The tests of the app do the playing. Build them before, in apps/ios:
+#   xcodebuild -project NScript.xcodeproj -scheme NScript -configuration Release -derivedDataPath build \
+#       -destination "generic/platform=iOS Simulator" build-for-testing
 set -eu
 app=$1
 out=$2

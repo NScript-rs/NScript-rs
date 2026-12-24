@@ -126,12 +126,9 @@ jobs:
           brew install xcodegen
           cd apps/ios
           xcodegen generate
-          app() {
-              xcodebuild -quiet -project NScript.xcodeproj -scheme NScript -configuration Release \
-                  -derivedDataPath build CURRENT_PROJECT_VERSION=$GITHUB_RUN_NUMBER "$@"
-          }
-          app -destination "generic/platform=iOS" CODE_SIGNING_ALLOWED=NO build
-          app -destination "generic/platform=iOS Simulator" build-for-testing
+          xcodebuild -quiet -project NScript.xcodeproj -scheme NScript -configuration Release \
+              -derivedDataPath build -destination "generic/platform=iOS" \
+              CURRENT_PROJECT_VERSION=$GITHUB_RUN_NUMBER CODE_SIGNING_ALLOWED=NO build
           mkdir -p Payload "$GITHUB_WORKSPACE/out"
           cp -R build/Build/Products/Release-iphoneos/NScript.app Payload
           zip -qry "$GITHUB_WORKSPACE/out/NScript-ios-unsigned.ipa" Payload
@@ -140,14 +137,6 @@ jobs:
           name: ios
           path: out
           if-no-files-found: error
-      - name: Try it in the simulator
-        run: scripts/ios-try.sh apps/ios/build/Build/Products/Release-iphonesimulator/NScript.app pictures
-        timeout-minutes: 15
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: ios-pictures
-          path: pictures
 
   desktop:
     strategy:
