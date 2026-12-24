@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108">
+  <rect x="0" y="0" width="108" height="108" fill="#0B6651"/>
+  <path fill="#F4F7F5" d="M63,27A14,14 0 1,0 72,49A12,12 0 0,1 63,27Z"/>
+  <path fill="#F4F7F5" fill-rule="evenodd" d="M32,59h44a5,5 0 0,1 5,5v13a5,5 0 0,1 -5,5h-44a5,5 0 0,1 -5,-5v-13a5,5 0 0,1 5,-5zM35,65v3h34v-3zM35,73v3h23v-3z"/>
+</svg>
