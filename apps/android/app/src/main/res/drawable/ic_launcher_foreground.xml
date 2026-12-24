@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+<!-- A crescent above the text panel of a visual novel. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#F4F7F5"
+        android:pathData="M63,27A14,14 0 1,0 72,49A12,12 0 0,1 63,27Z" />
+    <path
+        android:fillColor="#F4F7F5"
+        android:fillType="evenOdd"
+        android:pathData="M32,59h44a5,5 0 0,1 5,5v13a5,5 0 0,1 -5,5h-44a5,5 0 0,1 -5,-5v-13a5,5 0 0,1 5,-5zM35,65v3h34v-3zM35,73v3h23v-3z" />
+</vector>

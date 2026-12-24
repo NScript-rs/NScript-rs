@@ -1,0 +1,161 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+<resources>
+    <string name="app_name" translatable="false">NScript</string>
+
+    <string name="games">Games</string>
+    <string name="settings">Settings</string>
+    <string name="add_game">Add a game</string>
+    <string name="back">Back</string>
+    <string name="close">Close</string>
+    <string name="cancel">Cancel</string>
+
+    <string name="empty_library">NScript plays old Japanese visual novels made with NScripter or ONScripter that you bring.</string>
+    <string name="continue_game">Continue</string>
+    <string name="about_game">About %1$s</string>
+    <string name="stopped_at">Stopped at %1$s</string>
+    <string name="stopped_yesterday">Stopped yesterday</string>
+    <string name="stopped_on">Stopped on %1$s</string>
+    <string name="today">Today</string>
+    <string name="yesterday">Yesterday</string>
+    <string name="not_started">Not started</string>
+    <string name="script_error">Cannot read the script</string>
+    <string name="today_at">Today, %1$s</string>
+    <string name="yesterday_at">Yesterday, %1$s</string>
+    <string name="date_at">%1$s, %2$s</string>
+    <string name="copying_name">Copying %1$s</string>
+    <string name="added_name">%1$s was added</string>
+    <string name="adding_failed">Adding %1$s did not work</string>
+
+    <string name="start_at_title">Start at the title screen</string>
+    <string name="start">Start</string>
+    <string name="saves">Saves</string>
+    <string name="game_settings">Settings for this game</string>
+    <string name="files">Files</string>
+    <string name="remove_game">Remove game</string>
+    <string name="remove_title">Remove %1$s?</string>
+    <string name="remove_text">The game and its saves are deleted from this app.</string>
+    <string name="remove">Remove</string>
+
+    <string name="choose_folder">Choose a folder</string>
+    <string name="choose_folder_text">A game folder in the Files app</string>
+    <string name="open_archive">Open an archive</string>
+    <string name="open_archive_text">zip, 7z or rar</string>
+    <string name="from_computer">Send from a computer</string>
+    <string name="from_computer_text">Open a page in its browser and drop the game there</string>
+    <string name="copied_into_app">The game is copied into this app.</string>
+
+    <string name="preparing">Preparing</string>
+    <string name="copying_note">You can leave this screen, the copy goes on.</string>
+    <string name="progress_of">%1$s of %2$s</string>
+    <string name="percent">%1$d%%</string>
+    <string name="copied_label">Copied</string>
+    <string name="copy_footnote">You can delete the original afterwards. If you remove the app, Android also removes its games, so send your saves to another device first.</string>
+    <string name="stop_copying">Stop copying</string>
+    <string name="no_space">There is not enough free space. The game needs %1$s.</string>
+    <string name="cannot_read">The file cannot be read.</string>
+
+    <string name="can_be_played">This game can be played.</string>
+    <string name="check_script">Script</string>
+    <string name="check_picture">Picture</string>
+    <string name="check_size">Size</string>
+    <string name="check_archives">Pictures and sound</string>
+    <plurals name="archives">
+        <item quantity="one">%1$d archive</item>
+        <item quantity="other">%1$d archives</item>
+    </plurals>
+    <string name="loose_files">Loose files</string>
+    <string name="check_saves">Saves in the folder</string>
+    <string name="saves_kept">They are kept, and you can load them.</string>
+    <string name="check_font">Font</string>
+    <string name="font_included">Included</string>
+    <string name="font_not_included">Not included</string>
+    <string name="font_note">The app uses its own font.</string>
+    <string name="picture_size">%1$d × %2$d</string>
+    <string name="play">Play</string>
+    <string name="later">Later</string>
+
+    <string name="receive_hint">On a computer in the same network, open this address in a browser:</string>
+    <string name="no_network">Connect the phone to a Wi-Fi network.</string>
+    <string name="receive_waiting">Waiting for the browser</string>
+    <string name="receive_connected">The browser is connected</string>
+    <string name="receive_receiving">Receiving</string>
+    <string name="receive_stay">Keep this screen open while files are sent.</string>
+    <string name="received">Games that came</string>
+
+    <string name="loading">Loading</string>
+    <string name="log">Log</string>
+    <string name="back_to_games">Back to games</string>
+    <string name="log_empty">The log is empty.</string>
+    <string name="control_games">Games</string>
+    <string name="control_menu">Game menu</string>
+    <string name="control_auto">Auto</string>
+    <string name="control_skip">Skip</string>
+    <string name="control_older">Older text</string>
+    <string name="control_hide">Hide text</string>
+    <string name="show_controls">Show buttons</string>
+    <string name="next_text">Next text</string>
+    <string name="game_picture">Game picture</string>
+    <string name="older_empty">There is no older text yet.</string>
+    <string name="paused">Paused</string>
+
+    <string name="last_place">Last place</string>
+    <string name="slot">Slot %1$d</string>
+    <string name="delete_slot">Delete slot %1$d</string>
+    <string name="delete_slot_title">Delete slot %1$d?</string>
+    <string name="delete_slot_text">This save cannot be brought back.</string>
+    <string name="delete">Delete</string>
+    <string name="send_saves">Send saves to another device</string>
+    <string name="bring_saves">Bring in saves</string>
+    <string name="saves_format">Saves have the format of NScripter and ONScripter, so you can go on with the same game on a computer.</string>
+    <string name="no_saves">There are no saves yet.</string>
+    <plurals name="saves_came">
+        <item quantity="one">%1$d save file came in.</item>
+        <item quantity="other">%1$d save files came in.</item>
+    </plurals>
+
+    <string name="settings_for">Settings for %1$s</string>
+    <string name="section_text">Text</string>
+    <string name="show_text">Show text under the picture when upright</string>
+    <string name="text_size">Size of the text under the picture</string>
+    <string name="text_sample" translatable="false">あ</string>
+    <string name="section_picture">Picture</string>
+    <string name="smooth">Smooth</string>
+    <string name="sharp">Sharp pixels</string>
+    <string name="section_skip">Skip</string>
+    <string name="skip_game">As the game says</string>
+    <string name="skip_all">Also new text</string>
+    <string name="skip_read">Only text I have read</string>
+    <string name="section_side">Buttons beside the picture</string>
+    <string name="side_both">Both sides</string>
+    <string name="side_left">Left</string>
+    <string name="side_right">Right</string>
+    <string name="section_wrong">If something looks wrong</string>
+    <string name="encoding">Text encoding</string>
+    <string name="encoding_automatic">Automatic</string>
+    <string name="encoding_automatic_found">Automatic (%1$s)</string>
+    <string name="section_help">Help</string>
+    <string name="touch_help">Help with touches</string>
+    <string name="section_about">About</string>
+    <string name="version">Version</string>
+    <string name="license">License</string>
+    <string name="license_name" translatable="false">GPL-2.0-or-later</string>
+    <string name="source">Source code</string>
+    <string name="source_url" translatable="false">https://github.com/itsCheney/NScript-rs</string>
+    <string name="about_fonts">Fonts: BIZ UDGothic and Noto Sans SC under the SIL Open Font License 1.1. Instruments: TimGM6mb under GPL-2.</string>
+    <string name="font_licences">Font licences</string>
+
+    <string name="help_title">How to play by touch</string>
+    <string name="help_first">Shown before the first game.</string>
+    <string name="help_tap">Tap</string>
+    <string name="help_tap_text">Next text.</string>
+    <string name="help_hold">Hold</string>
+    <string name="help_hold_text">Skips until you lift your finger.</string>
+    <string name="help_two">Tap with two fingers</string>
+    <string name="help_two_text">Opens the menu of the game, like a right click.</string>
+    <string name="help_swipe">Swipe down</string>
+    <string name="help_swipe_text">Shows older text.</string>
+    <string name="help_choice">Slide to a choice</string>
+    <string name="help_choice_text">The choice under your finger lights up. Lift to choose it. A tap just beside a small button also counts.</string>
+    <string name="start_playing">Start playing</string>
+</resources>

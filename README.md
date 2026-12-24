@@ -24,7 +24,12 @@ Profile, in MP4 files) and typing text into a game do not work yet.
 | `crates/audio` | Sound decoding and mixing. |
 | `crates/video` | MPEG-1 movies, and MPEG-4 Simple Profile in MP4 files. |
 | `crates/saves` | Reads and writes the save files of the original engines. |
+| `crates/host` | Sound output and picture placement, shared by the player and the phone apps. |
 | `crates/player` | The `nscript` program: a window and an audio device around the engine. |
+| `crates/mobile` | What the phone apps share: the games on the phone, copying, touch and playing. |
+| `apps/android` | The Android app, in Kotlin with Jetpack Compose. |
+| `apps/ios` | The iPhone and iPad app, in Swift with SwiftUI. |
+| `apps/demo` | A short game of our own, for trying the apps. |
 
 Every directory under `crates/` joins the workspace automatically.
 
@@ -47,6 +52,20 @@ Games without a `default.ttf` in their folder use a Japanese or Chinese font of 
 Saves have the format of the original engines, so NScripter 3 and ONScripter can load them and
 their saves can be loaded here. They go to the game folder unless `--saves <folder>` says
 otherwise.
+
+## On a phone
+
+The apps need Android 9 or iOS 17. The [releases](https://github.com/itsCheney/NScript-rs/releases)
+have an APK for Android and an unsigned IPA for iPhones, which you sign with your own Apple ID.
+To build them yourself:
+
+```sh
+scripts/phone-files.sh                                  # fonts and instruments
+ANDROID_NDK_ROOT=<ndk folder> scripts/android-engine.sh # then open apps/android in Android Studio
+scripts/ios-engine.sh                                   # on a Mac, then: cd apps/ios && xcodegen
+```
+
+GitHub builds both after each push, and makes a release from a tag such as `v0.1.0`.
 
 ## Lua
 

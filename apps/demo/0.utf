@@ -1,0 +1,45 @@
+*define
+caption "NScript demo"
+globalon
+rubyon
+game
+
+*start
+bg "#1c2340",1
+lsp 1,":s/40,40,0;#ffffffNScript demo",180,120
+lsp 2,":s/26,26,0;#ffffff#ffd27fStart",280,250
+lsp 3,":s/26,26,0;#ffffff#ffd27fEnd",280,310
+print 10,300
+bclear
+spbtn 2,1
+spbtn 3,2
+*title
+btnwait %0
+if %0==1 goto *story
+if %0==2 end
+goto *title
+
+*story
+csp -1
+bg "#2b5876",10,300
+これはエンジンを試すための短いゲームです。@
+画面を軽く叩くと、次へ進みます。\
+指を置いたままにすると、文章が早送りになります。\
+bg "#7a4b3a",10,300
+二本の指で叩くと、メニューが開きます。\
+どちらへ行きますか。
+select "海へ行く",*sea,"山へ行く",*hill
+
+*sea
+bg "#1f7a8c",10,300
+(波/なみ)の音が聞こえます。\
+goto *last
+
+*hill
+bg "#3f7d4e",10,300
+(風/かぜ)が気持ちいいです。\
+goto *last
+
+*last
+お疲れさまでした。\
+reset

@@ -1,0 +1,170 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+#
+# Tests the workspace and builds the phone apps. A tag such as v0.1.0 also makes a release.
+name: Apps
+
+on:
+  push:
+    branches: [main, "claude/**"]
+    tags: ["v*"]
+    paths-ignore: ["**.md"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+
+env:
+  CARGO_TERM_COLOR: never
+  NDK: 29.0.14206865
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup update stable --no-self-update && rustup default stable
+      - run: sudo apt-get update && sudo apt-get install -y libasound2-dev libxkbcommon-x11-0 mesa-vulkan-drivers fonts-dejavu-core
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: test-${{ hashFiles('Cargo.lock') }}
+      - run: cargo fmt --check
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo test --workspace
+
+  android:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup update stable --no-self-update && rustup default stable
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.gradle/caches
+            target
+          key: android-${{ hashFiles('Cargo.lock', 'apps/android/gradle/libs.versions.toml') }}
+      - name: Build the engine
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK" "platforms;android-36" >/dev/null
+          rustup target add aarch64-linux-android x86_64-linux-android
+          scripts/phone-files.sh
+          ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/$NDK scripts/android-engine.sh arm64-v8a
+      - name: Build the app
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          VERSION_CODE: ${{ github.run_number }}
+        run: |
+          if [ -n "$KEYSTORE" ]; then
+              export ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/release.p12
+              printf %s "$KEYSTORE" | base64 -d >"$ANDROID_KEYSTORE_FILE"
+          fi
+          cd apps/android
+          ./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleRelease
+          rm -f "$RUNNER_TEMP/release.p12"
+          mkdir -p "$GITHUB_WORKSPACE/out"
+          apk=$(ls app/build/outputs/apk/release/*.apk)
+          if [ -n "$KEYSTORE" ]; then
+              "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs "$apk"
+              cp "$apk" "$GITHUB_WORKSPACE/out/NScript-android.apk"
+          elif [ "$GITHUB_REF_TYPE" = tag ]; then
+              echo "::error::The signing key is missing"
+              exit 1
+          else
+              echo "::warning::The signing key is missing, so the app is not signed"
+              cp "$apk" "$GITHUB_WORKSPACE/out/NScript-android-unsigned.apk"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: out
+          if-no-files-found: error
+      - name: Build for the emulator
+        run: |
+          rm -r apps/android/app/src/main/jniLibs/arm64-v8a
+          ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/$NDK scripts/android-engine.sh x86_64
+          cd apps/android
+          ./gradlew --no-daemon :app:assembleDebug
+      - name: Try it in the emulator
+        run: scripts/android-try.sh apps/android/app/build/outputs/apk/debug/app-debug.apk pictures
+        timeout-minutes: 15
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-pictures
+          path: pictures
+
+  ios:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup update stable --no-self-update && rustup default stable
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: ios-${{ hashFiles('Cargo.lock') }}
+      - name: Build the engine
+        run: |
+          rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+          scripts/phone-files.sh
+          scripts/ios-engine.sh
+      - name: Build the app
+        run: |
+          brew install xcodegen
+          cd apps/ios
+          xcodegen generate
+          for platform in iOS "iOS Simulator"; do
+              xcodebuild -quiet -project NScript.xcodeproj -scheme NScript -configuration Release \
+                  -destination "generic/platform=$platform" -derivedDataPath build \
+                  CURRENT_PROJECT_VERSION=$GITHUB_RUN_NUMBER CODE_SIGNING_ALLOWED=NO build
+          done
+          mkdir -p Payload "$GITHUB_WORKSPACE/out"
+          cp -R build/Build/Products/Release-iphoneos/NScript.app Payload
+          zip -qry "$GITHUB_WORKSPACE/out/NScript-ios-unsigned.ipa" Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios
+          path: out
+          if-no-files-found: error
+      - name: Try it in the simulator
+        run: scripts/ios-try.sh apps/ios/build/Build/Products/Release-iphonesimulator/NScript.app pictures
+        timeout-minutes: 15
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-pictures
+          path: pictures
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: [test, android, ios]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: "{android,ios}"
+          merge-multiple: true
+          path: out
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd out
+          sha256sum * >SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "NScript $GITHUB_REF_NAME" \
+              --notes-file ../apps/RELEASE.md ./*

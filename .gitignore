@@ -2,3 +2,8 @@
 # Never commit game data
 /games
 /samples
+# What the scripts of the phone apps download and build
+/apps/shared
+/apps/android/app/src/main/jniLibs
+/apps/ios/Engine.xcframework
+/apps/ios/*.xcodeproj
