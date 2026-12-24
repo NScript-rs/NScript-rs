@@ -17,7 +17,7 @@ Profile, in MP4 files) and typing text into a game do not work yet.
 | `crates/script` | Startup settings, labels, tokens, arguments and the command table. |
 | `crates/vm` | Interpreter: variables, control flow and calculation. Everything else goes to the host as events. |
 | `crates/engine` | Runs a game without a window: images, text, effects, waits, buttons and choices. |
-| `crates/lua` | The Lua interpreter of NScripter 3, in a thread of its own. |
+| `crates/lua` | The Lua interpreter of NScripter 3, in a thread of its own where there are threads. |
 | `crates/render` | Software compositor: sprites, layers, blending and transitions. |
 | `crates/gpu` | The same drawing on a graphics card with wgpu, and window output. |
 | `crates/text` | Fonts, line breaking, ruby and the waits inside text. |
@@ -26,7 +26,8 @@ Profile, in MP4 files) and typing text into a game do not work yet.
 | `crates/saves` | Reads and writes the save files of the original engines. |
 | `crates/host` | Sound output and picture placement, shared by the player and the phone apps. |
 | `crates/player` | The `nscript` program: a window and an audio device around the engine. |
-| `crates/mobile` | What the phone apps share: the games on the phone, copying, touch and playing. |
+| `crates/mobile` | What the phone apps and the web page share: the games on the phone, copying, touch and playing. |
+| `apps/web` | The web page, in plain JavaScript. |
 | `apps/android` | The Android app, in Kotlin with Jetpack Compose. |
 | `apps/ios` | The iPhone and iPad app, in Swift with SwiftUI. |
 | `apps/demo` | A short game of our own, for trying the apps. |
@@ -73,6 +74,25 @@ scripts/ios-engine.sh                                   # on a Mac, then: cd app
 
 GitHub builds both after each push. The workflow *Apps*, started by hand with a version such as
 `v0.1.0`, also makes a draft of a release.
+
+## In a browser
+
+The web version plays your own games in Safari 17, Chrome, Edge or Firefox, on phones and computers.
+The games are copied into the browser's private storage and are not sent anywhere. To build it:
+
+```sh
+rustup target add wasm32-wasip1   # and unpack wasi-sdk 25 to /opt/wasi-sdk
+scripts/web.sh                    # writes target/web
+python3 -m http.server -d target/web
+```
+
+Any web server for plain files can offer that folder. Browsers only keep games for pages with an
+`https` address or on `localhost`. The engine runs in a worker as one WebAssembly module without
+threads, so the server needs no special headers. `apps/web/js/files.js` explains how games of
+several gigabytes are kept.
+
+Safari deletes the data of pages that were not opened for seven days, unless they are on the
+Home Screen. Saves can be written to a file from the page of each game.
 
 ## Lua
 
